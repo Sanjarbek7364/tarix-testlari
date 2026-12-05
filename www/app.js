@@ -2,20 +2,45 @@
 let S;try{S=JSON.parse(localStorage.getItem("tarix"))}catch(e){}
 S=S||{tokens:0,unlocked:[6],results:{}};
 const save=()=>{try{localStorage.setItem("tarix",JSON.stringify(S))}catch(e){}};
-const app=document.getElementById("app");let timerId=null,nextId=null;
+const app=document.getElementById("app");let timerId=null,nextId=null,updating=false;
+const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.0.2");
 // ===== TOVUSH =====
 let ctx;function beep(ok){try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();
 const t=ctx.currentTime,notes=ok?[[660,0],[880,.12]]:[[200,0],[150,.15]];
 notes.forEach(([f,d])=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type=ok?"sine":"sawtooth";o.frequency.value=f;
 g.gain.setValueAtTime(.2,t+d);g.gain.exponentialRampToValueAtTime(.001,t+d+.25);o.connect(g);g.connect(ctx.destination);o.start(t+d);o.stop(t+d+.26)});}catch(e){}
 if(navigator.vibrate)navigator.vibrate(ok?60:[120,60,120]);}
+// ===== YANGILASH =====
+async function checkUpdate(btnId,msgId){
+  if(updating||!window.TARIX_UPDATER)return;
+  const btn=document.getElementById(btnId),msg=document.getElementById(msgId);
+  updating=true;if(btn)btn.disabled=true;
+  const setMsg=(txt,cls)=>{if(msg){msg.textContent=txt;msg.className="upd-msg"+(cls?" "+cls:"")}};
+  try{
+    const res=await window.TARIX_UPDATER.update(txt=>{if(btn)btn.textContent="⏳ "+txt});
+    if(res.updated){
+      if(btn)btn.textContent="✅ Yangilandi!";
+      setMsg("v"+res.version+" yuklandi"+(res.notes?" ("+res.notes+")":"")+". Ilova qayta ochilmoqda...","ok");
+      setTimeout(()=>location.reload(),900);
+    }else{
+      if(btn)btn.textContent="🔄 Yangilash ("+verLabel()+")";
+      setMsg("✅ Sizda eng so‘nggi versiya ("+verLabel()+") o‘rnatilgan.","ok");
+    }
+  }catch(err){
+    if(btn)btn.textContent="🔄 Yangilash ("+verLabel()+")";
+    setMsg("❌ "+(err&&err.message?err.message:"Yangilashda xatolik yuz berdi."),"err");
+  }finally{
+    updating=false;if(btn)btn.disabled=false;
+  }
+}
 // ===== EKRANLAR =====
 function bar(back){return `<div class="bar">${back?`<button class="back" onclick="${back}">← Orqaga</button>`:"<h1>Tarix testlari</h1>"}<span class="tok">🪙 ${S.tokens}</span></div>`}
 function welcome(){clearInterval(timerId);clearTimeout(nextId);
-app.innerHTML=`<div class="welcome"><div class="welcome-card"><div class="welcome-ico">🔥</div><h1 class="welcome-title">Assalomu alaykum Dilyorbek xush kelibsz😘</h1><button class="btn welcome-btn" onclick="home()">qani kettik!!</button></div></div>`}
+app.innerHTML=`<div class="welcome"><div class="welcome-card"><div class="welcome-ico">🔥</div><h1 class="welcome-title">Assalomu alaykum Dilyorbek xush kelibsz😘</h1><button class="btn welcome-btn" onclick="home()">qani kettik!!</button><button id="upd-w" class="upd-link" onclick="checkUpdate('upd-w','upd-w-msg')">🔄 Yangilash (${verLabel()})</button><div id="upd-w-msg" class="upd-msg"></div></div></div>`}
 function home(){clearInterval(timerId);clearTimeout(nextId);
 app.innerHTML=bar()+[6,7,8,9,10,11].map(g=>{const open=S.unlocked.includes(g)||CONFIG.price[g]===0;const has=BOOKS[g];
 return `<button class="card ${open?"":"lock"}" onclick="openGrade(${g})"><span>${g}-sinf${has?" · "+BOOKS[g].title:""}<small>${open?(has?BOOKS[g].topics.length+" ta mavzu":"Savollar tez orada"):"🔒 "+CONFIG.price[g]+" token kerak"}</small></span><span>›</span></button>`}).join("")+
+`<div class="upd-box"><button id="upd-h" class="btn upd-btn" onclick="checkUpdate('upd-h','upd-h-msg')">🔄 Yangilash (${verLabel()})</button><div id="upd-h-msg" class="upd-msg"></div></div>`+
 `<div class="note">Hozircha 7-sinf (2 ta mavzu) va 9-sinf (1 ta mavzu) Jahon tarixi, har mavzuda 30 tadan savol joylangan. Qolgan mavzular keyin qoʻshiladi.</div>`}
 function openGrade(g){const open=S.unlocked.includes(g)||CONFIG.price[g]===0;
 if(!open){const p=CONFIG.price[g];if(S.tokens>=p){if(confirm(g+"-sinfni "+p+" token evaziga ochasizmi?")){S.tokens-=p;S.unlocked.push(g);save();return home()}}else alert("Token yetarli emas. Kerak: "+p+", sizda: "+S.tokens);return}
@@ -37,4 +62,5 @@ function finish(){if(T.done)return;T.done=true;clearInterval(timerId);clearTimeo
 const best=parseInt(S.results[key]);if(!(best>=T.right)){S.results[key]=sc}save();
 app.innerHTML=bar("home()")+`<h2>Natija</h2><div class="card" style="display:block">To‘g‘ri: <b>${T.right}</b><br>Noto‘g‘ri: <b>${T.wrong}</b><br>Javobsiz: <b>${T.qs.length-T.right-T.wrong}</b><br>Tokenlar: <b>${delta>=0?"+"+delta:delta}</b></div>
 <button class="btn" onclick="start(${T.g},${T.i})">Qayta ishlash</button><button class="btn" onclick="topics(${T.g})">Mavzular</button>`}
+window.__TARIX_READY__=true;
 welcome();
