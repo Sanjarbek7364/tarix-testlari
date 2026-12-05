@@ -1,8 +1,14 @@
 // ===== SOZLAMALAR (bir joydan o'zgartiriladi) =====
-const CONFIG={rightTokens:10,wrongTokens:1,minutes:25,
- // sinf: narx (token). Namuna uchun 7, 9 va 10-sinflar bepul ochiq.
- price:{6:0,7:0,8:1000,9:0,10:0,11:2500},
+const CONFIG={rightTokens:3,wrongTokens:1,minutes:25,
+ // sinf: narx (token). Faqat 6-sinf bepul.
+ price:{6:0,7:150,8:300,9:500,10:800,11:1000},
  specialPrice:100,
  freeEmails:["dxabibilloyev@gmail.com"],
+ // Token paketlari (Jamg'arma sahifasi)
+ packs:[
+  {tokens:50,sum:5000,label:"Boshlang‘ich paket",badge:""},
+  {tokens:100,sum:10000,label:"O‘quvchi tanlovi",badge:"Ommabop"},
+  {tokens:300,sum:20000,label:"Katta jamg‘arma",badge:"Tejamkor"}
+ ],
  // Firebase ulanishi keyin to'ldiriladi (apiKey, projectId)
  firebase:null};

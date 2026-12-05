@@ -66,7 +66,7 @@ const save=()=>{
 
 const app=document.getElementById("app");
 let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home";
-const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.3.0");
+const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.4.0");
 const isFreeUser=()=>Boolean(S.user&&Array.isArray(CONFIG.freeEmails)&&CONFIG.freeEmails.map(normEmail).includes(normEmail(S.user.email)));
 const specialMap=()=>typeof SPECIAL!=="undefined"&&Array.isArray(SPECIAL)?SPECIAL:[];
 const getBook=id=>BOOKS[id]||specialMap().find(x=>x.id===id)||null;
@@ -118,7 +118,8 @@ const ICO={
   navHome:`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>`,
   navTopics:`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
   navRes:`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>`,
-  navProf:`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>`
+  navProf:`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>`,
+  navWallet:`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M16 12h5"/><circle cx="16.5" cy="12" r="1.2" fill="currentColor"/></svg>`
 };
 
 // ===== TOVUSH =====
@@ -145,6 +146,7 @@ function setNav(tab){
     <button type="button" class="bnav-item ${tab==="topics"?"active":""}" onclick="allTopics()"><span class="bnav-ico">${ICO.navTopics}</span><span>Mavzular</span></button>
     <button type="button" class="bnav-item ${tab==="results"?"active":""}" onclick="resultsOverview()"><span class="bnav-ico">${ICO.navRes}</span><span>Natijalar</span></button>
     <button type="button" class="bnav-item ${tab==="profile"?"active":""}" onclick="profile()"><span class="bnav-ico">${ICO.navProf}</span><span>Sahifam</span></button>
+    <button type="button" class="bnav-item ${tab==="wallet"?"active":""}" onclick="wallet()"><span class="bnav-ico">${ICO.navWallet}</span><span>Jamg‘arma</span></button>
   </div>`;
   document.body.appendChild(nav);
 }
@@ -389,10 +391,14 @@ function signOut(){
   });
 }
 
+function tokPill(){
+  return `<span id="tok-pill" class="tok ${S.tokens<0?"neg":""}">${ICO.coin}<span id="tok-val">${S.tokens}</span></span>`;
+}
+
 // ===== ASOSIY EKRANLAR =====
 function bar(back){
   const initial=S.user&&S.user.name?S.user.name.charAt(0).toUpperCase():"T";
-  const right=`<div class="bar-right">${!back&&S.user?`<button type="button" class="bar-avatar" onclick="profile()" title="Sahifam">${esc(initial)}</button>`:""}<span class="tok">${ICO.coin}<span id="tok-val">${S.tokens}</span></span></div>`;
+  const right=`<div class="bar-right">${!back&&S.user?`<button type="button" class="bar-avatar" onclick="profile()" title="Sahifam">${esc(initial)}</button>`:""}${tokPill()}</div>`;
   return `<div class="bar">${back?`<button class="back" onclick="${back}">${ICO.back}<span>Orqaga</span></button>`:"<h1>Tarix testlari</h1>"}${right}</div>`;
 }
 
@@ -433,7 +439,7 @@ function home(){
   const summary=Object.keys(BOOKS).sort((a,b)=>a-b).map(g=>`${g}-sinf (${BOOKS[g].topics.length} ta mavzu)`).join(", ");
   app.innerHTML=bar()+`<div class="card-list">${specialCard}${cards}</div>`+
     `<div class="upd-box"><button id="upd-h" class="btn upd-btn" onclick="checkUpdate('upd-h','upd-h-msg')">${ICO.refresh}<span>Yangilash (${verLabel()})</span></button><div id="upd-h-msg" class="upd-msg"></div></div>`+
-    `<div class="note"><span class="note-ico">${ICO.info}</span><span>Hozircha ${summary} Jahon tarixi joylangan. Qolgan mavzular keyin qoʻshiladi.</span></div>`;
+    `<div class="note"><span class="note-ico">${ICO.info}</span><span>Faqat 6-sinf bepul, 7–11-sinflar hamda Maxsus bo‘lim token bilan ochiladi. Har bir to‘g‘ri javob +${CONFIG.rightTokens}, xato javob -${CONFIG.wrongTokens} token. Mavjud testlar: ${summary}.</span></div>`;
 }
 
 function promptUnlock(id,label,price,onDone){
@@ -452,8 +458,10 @@ function promptUnlock(id,label,price,onDone){
       icon:ICO.coin,
       tone:"warn",
       title:"Token yetarli emas",
-      message:`Token yetarli emas. Kerak: ${price}, sizda: ${S.tokens}`,
-      confirmText:"Tushunarli"
+      message:`${label}ni ochish uchun ${price} token kerak, sizda: ${S.tokens} token. Jamg‘arma bo‘limidan token olishingiz mumkin.`,
+      cancelText:"Yopish",
+      confirmText:"Jamg‘armaga o‘tish",
+      onConfirm:()=>wallet()
     });
   }
 }
@@ -573,7 +581,59 @@ function allTopics(){
     }).join("");
     return items;
   }).join("");
-  app.innerHTML=bar("home()")+`<h2>Ochiq mavzular</h2><p class="section-sub">Hozircha yechish uchun tayyor mavzular</p><div class="card-list">${blocks}</div>`;
+  const body=blocks?`<div class="card-list">${blocks}</div>`:`<div class="empty-box">Hozircha ochiq mavzular yo‘q. 6-sinf bepul (savollar tez orada), 7–11-sinflar hamda Maxsus bo‘limni token bilan ochishingiz mumkin.<button class="btn btn-primary" onclick="wallet()">Jamg‘armaga o‘tish</button></div>`;
+  app.innerHTML=bar("home()")+`<h2>Ochiq mavzular</h2><p class="section-sub">Hozircha yechish uchun tayyor mavzular</p>${body}`;
+}
+
+function wallet(notice=""){
+  if(!S.user){auth();return}
+  clearTimers();closeModal();setNav("wallet");
+  const packs=(CONFIG.packs||[]).map((p,idx)=>`<button type="button" class="pkg-card ${idx===1?"featured":""}" onclick="buyPack(${idx})">
+    <div class="card-left">
+      <div class="pkg-ico">${ICO.coin}</div>
+      <div class="card-body">
+        <div class="pkg-title-row">
+          <span class="pkg-title">${p.tokens} ta token</span>
+          ${p.badge?`<span class="pkg-badge ${idx===2?"teal":""}">${esc(p.badge)}</span>`:""}
+        </div>
+        <div class="pkg-sub">${esc(p.label)}</div>
+      </div>
+    </div>
+    <span class="pkg-buy">${p.sum.toLocaleString("ru-RU")} so‘m</span>
+  </button>`).join("");
+
+  app.innerHTML=bar("home()")+
+    `<h2>Jamg‘arma</h2><p class="section-sub">Token balansi va paketlarni sotib olish</p>`+
+    (notice?`<div class="wallet-msg">${esc(notice)}</div>`:"")+
+    `<div class="wallet-hero">
+      <div class="wallet-top"><span class="wallet-label">Joriy balansingiz</span></div>
+      <div class="wallet-bal ${S.tokens<0?"neg":""}">${ICO.coin}<span>${S.tokens} token</span></div>
+      ${S.tokens<0?`<div class="wallet-neg-note">Balansingiz manfiyda (${S.tokens}). To‘g‘ri javoblar yoki token paketi orqali hisobni to‘ldiring.</div>`:""}
+      <div class="wallet-rules">
+        <span class="rule-chip ok">+${CONFIG.rightTokens} token · To‘g‘ri javob</span>
+        <span class="rule-chip bad">-${CONFIG.wrongTokens} token · Xato javob</span>
+      </div>
+    </div>
+    <div class="pkg-list">${packs}</div>
+    <div class="note"><span class="note-ico">${ICO.info}</span><span>Sinov (Demo) rejimi: paket ustiga bosib tokenlarni hisobga qo‘shib tekshirishingiz mumkin. Payme va Click orqali haqiqiy to‘lov keyin ulanadi.</span></div>`;
+}
+
+function buyPack(idx){
+  const p=CONFIG.packs&&CONFIG.packs[idx];
+  if(!p)return;
+  showModal({
+    icon:ICO.coin,
+    tone:"warn",
+    title:`${p.tokens} ta token sotib olish`,
+    message:`Narxi: ${p.sum.toLocaleString("ru-RU")} so‘m. Haqiqiy to‘lov (Payme/Click) tez orada ulanadi — hozir sinov tariqasida +${p.tokens} token qo‘shishingiz mumkin.`,
+    cancelText:"Bekor qilish",
+    confirmText:`Qo‘shish (+${p.tokens})`,
+    onConfirm:()=>{
+      S.tokens+=p.tokens;
+      save();
+      wallet(`Hisobingizga +${p.tokens} token qo‘shildi!`);
+    }
+  });
 }
 
 function resultsOverview(){
@@ -706,7 +766,7 @@ function profile(tab){
     <div class="prof-stats">
       <div class="pstat">
         <div class="pstat-label">Token balansi</div>
-        <div class="pstat-val">${ICO.coin}<span>${S.tokens}</span></div>
+        <div class="pstat-val" style="${S.tokens<0?"color:var(--error)":""}">${ICO.coin}<span>${S.tokens}</span></div>
       </div>
       <div class="pstat">
         <div class="pstat-label">Ishlangan test</div>
@@ -805,7 +865,7 @@ function show(){
   app.innerHTML=`<div class="bar">
       <button class="back back-danger" onclick="confirmFinish()">${ICO.close}<span>Tugatish</span></button>
       <span id="tm-pill" class="timer ${T.left<=60?"low":""}">${ICO.clock}<span id="tm">${fmt(T.left)}</span></span>
-      <span class="tok">${ICO.coin}<span id="tok-val">${S.tokens}</span></span>
+      ${tokPill()}
     </div>
     <div class="prog-head">
       <span class="prog-label">Savol ${T.n+1} / ${T.qs.length}</span>
@@ -832,7 +892,7 @@ function pick(k,el){
   if(T.locked||T.done)return;
   T.locked=true;
   const q=T.qs[T.n],ok=k===q.a,btns=[...document.querySelectorAll(".opt")];
-  if(ok){T.right++;S.tokens+=CONFIG.rightTokens}else{T.wrong++;S.tokens=Math.max(0,S.tokens-CONFIG.wrongTokens)}
+  if(ok){T.right++;S.tokens+=CONFIG.rightTokens}else{T.wrong++;S.tokens-=CONFIG.wrongTokens}
   save();
 
   el.classList.add("selected");
@@ -854,8 +914,9 @@ function pick(k,el){
       setMark(el,ICO.x);
       if(btns[q.a]){btns[q.a].classList.add("ok");setMark(btns[q.a],ICO.check)}
     }
-    const tv=document.getElementById("tok-val");
+    const tv=document.getElementById("tok-val"),tp=document.getElementById("tok-pill");
     if(tv)tv.textContent=S.tokens;
+    if(tp)tp.classList.toggle("neg",S.tokens<0);
     beep(ok);
   },220);
 
