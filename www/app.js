@@ -136,7 +136,7 @@ const save=()=>{
 
 const app=document.getElementById("app");
 let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home",allowBrowserBack=false;
-const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.9.0");
+const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.9.1");
 const isSingleGrade=g=>Number(g)===6;
 const isProPlus=uOrEmail=>{
   const u=typeof uOrEmail==="string"?{email:uOrEmail}:(uOrEmail||S.user);
@@ -1833,7 +1833,7 @@ function finish(){
   const backFn=T.mixed?`mixedSetup(${T.g})`:T.subj?`subjectTopics(${T.g},'${T.subj}')`:`topics(${gArg})`;
   const backLbl=T.mixed?"Aralash quiz sozlamalari":"Mavzular";
 
-  app.innerHTML=bar("home()")+
+  app.innerHTML=bar(backFn)+
     `<h2>Natija</h2>
     <div class="res-card">
       <div class="res-head">
