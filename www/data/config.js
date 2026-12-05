@@ -10,5 +10,11 @@ const CONFIG={startTokens:10,rightTokens:3,wrongTokens:1,minutes:25,
   {tokens:100,sum:10000,label:"O‘quvchi tanlovi",badge:"Ommabop"},
   {tokens:300,sum:20000,label:"Katta jamg‘arma",badge:"Tejamkor"}
  ],
+ // Karta orqali to'lov va admin sozlamalari
+ payment:{
+  card:"9860 1606 4264 6758",
+  holder:"Sanjarbek Xabibilloyev",
+  adminEmails:["dxabibilloyev@gmail.com"]
+ },
  // Firebase ulanishi keyin to'ldiriladi (apiKey, projectId)
  firebase:null};

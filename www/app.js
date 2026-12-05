@@ -1,11 +1,12 @@
 // ===== HOLAT VA PROFILLAR =====
-const STORE_KEY="tarix",PROFILES_KEY="tarix_profiles";
-const defaultState=()=>({tokens:0,unlocked:[6],results:{},stats:{tests:0,right:0,answered:0},user:null});
+const STORE_KEY="tarix",PROFILES_KEY="tarix_profiles",ORDERS_KEY="tarix_orders";
+const defaultState=()=>({tokens:0,unlocked:[6],results:{},stats:{tests:0,right:0,answered:0},creditedOrders:[],user:null});
 let S;try{S=JSON.parse(localStorage.getItem(STORE_KEY))}catch(e){}
 S=Object.assign(defaultState(),S||{});
 S.unlocked=Array.isArray(S.unlocked)?S.unlocked:[6];
 S.results=S.results&&typeof S.results==="object"?S.results:{};
 S.stats=Object.assign({tests:0,right:0,answered:0},S.stats||{});
+S.creditedOrders=Array.isArray(S.creditedOrders)?S.creditedOrders:[];
 
 let PROFILES={};
 try{PROFILES=JSON.parse(localStorage.getItem(PROFILES_KEY))||{}}catch(e){PROFILES={}}
@@ -30,9 +31,74 @@ function syncLocalProfile(){
     unlocked:[...S.unlocked],
     results:{...S.results},
     stats:{...S.stats},
+    creditedOrders:[...(S.creditedOrders||[])],
     updatedAt:Date.now()
   };
   try{localStorage.setItem(PROFILES_KEY,JSON.stringify(PROFILES))}catch(e){}
+}
+
+function loadLocalOrders(){
+  try{const a=JSON.parse(localStorage.getItem(ORDERS_KEY));return Array.isArray(a)?a:[]}catch(e){return []}
+}
+function saveLocalOrders(list){
+  try{localStorage.setItem(ORDERS_KEY,JSON.stringify(list))}catch(e){}
+}
+function upsertLocalOrder(ord){
+  const list=loadLocalOrders();
+  const idx=list.findIndex(x=>x.id===ord.id);
+  if(idx>=0)list[idx]=ord;else list.unshift(ord);
+  saveLocalOrders(list);
+}
+async function cloudPushOrder(ord){
+  const fb=CONFIG.firebase;
+  if(!fb||!fb.projectId||!fb.apiKey||!ord||!ord.id)return;
+  const docUrl=`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(fb.projectId)}/databases/(default)/documents/orders/${encodeURIComponent(ord.id)}?key=${encodeURIComponent(fb.apiKey)}`;
+  const payload={fields:{json:{stringValue:JSON.stringify(ord)},email:{stringValue:ord.email||""},status:{stringValue:ord.status||"pending"},createdAt:{integerValue:String(ord.createdAt||Date.now())}}};
+  try{await fetch(docUrl,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)})}catch(e){}
+}
+async function cloudFetchOrders(){
+  const fb=CONFIG.firebase;
+  if(!fb||!fb.projectId||!fb.apiKey)return [];
+  const url=`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(fb.projectId)}/databases/(default)/documents/orders?pageSize=100&key=${encodeURIComponent(fb.apiKey)}`;
+  try{
+    const res=await fetch(url,{cache:"no-store"});
+    if(!res.ok)return [];
+    const data=await res.json();
+    return (data.documents||[]).map(d=>{
+      const raw=d&&d.fields&&d.fields.json&&d.fields.json.stringValue;
+      try{return raw?JSON.parse(raw):null}catch(e){return null}
+    }).filter(Boolean);
+  }catch(e){return []}
+}
+async function getOrders(emailFilter=""){
+  const local=loadLocalOrders();
+  const remote=await cloudFetchOrders();
+  const map=new Map();
+  local.forEach(o=>{if(o&&o.id)map.set(o.id,o)});
+  remote.forEach(o=>{
+    if(!o||!o.id)return;
+    const prev=map.get(o.id);
+    if(!prev||(o.reviewedAt||0)>=(prev.reviewedAt||0))map.set(o.id,o);
+    upsertLocalOrder(o);
+  });
+  let list=[...map.values()].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  if(emailFilter){const em=normEmail(emailFilter);list=list.filter(o=>normEmail(o.email)===em)}
+  return list;
+}
+function reconcileApprovedOrders(orders){
+  if(!S.user||!S.user.email)return 0;
+  const em=normEmail(S.user.email);
+  S.creditedOrders=Array.isArray(S.creditedOrders)?S.creditedOrders:[];
+  let added=0;
+  (orders||loadLocalOrders()).forEach(o=>{
+    if(o&&normEmail(o.email)===em&&o.status==="approved"&&!S.creditedOrders.includes(o.id)){
+      S.tokens+=(Number(o.tokens)||0);
+      S.creditedOrders.push(o.id);
+      added+=(Number(o.tokens)||0);
+    }
+  });
+  if(added>0)save();
+  return added;
 }
 
 async function cloudPushProfile(){
@@ -66,8 +132,9 @@ const save=()=>{
 
 const app=document.getElementById("app");
 let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home";
-const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.5.1");
+const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.6.0");
 const isFreeUser=()=>Boolean(S.user&&Array.isArray(CONFIG.freeEmails)&&CONFIG.freeEmails.map(normEmail).includes(normEmail(S.user.email)));
+const isAdmin=()=>Boolean(S.user&&Array.isArray(CONFIG.payment?.adminEmails)&&CONFIG.payment.adminEmails.map(normEmail).includes(normEmail(S.user.email)));
 const specialMap=()=>typeof SPECIAL!=="undefined"&&Array.isArray(SPECIAL)?SPECIAL:[];
 const getBook=id=>BOOKS[id]||specialMap().find(x=>x.id===id)||null;
 const isSpecialId=id=>typeof id==="string"&&id.startsWith("sp-");
@@ -360,6 +427,7 @@ async function completeSignIn(rawName,rawEmail,rawPass){
     S.unlocked=Array.isArray(existing.unlocked)&&existing.unlocked.length?existing.unlocked:[6];
     S.results=existing.results||{};
     S.stats=Object.assign({tests:0,right:0,answered:0},existing.stats||{});
+    S.creditedOrders=Array.isArray(existing.creditedOrders)?existing.creditedOrders:[];
     S.user={
       id:existing.id||makeId(email),
       name:name||existing.name,
@@ -429,6 +497,12 @@ function bar(back){
 function home(){
   if(!S.user){auth();return}
   clearTimers();closeModal();setNav("home");
+  reconcileApprovedOrders();
+  const pendingLocal=isAdmin()?loadLocalOrders().filter(o=>o.status==="pending").length:0;
+  const adminBanner=isAdmin()?`<button type="button" id="home-admin-alert" class="admin-alert" onclick="adminPayments('pending')">
+    <div><div style="font-weight:800;font-size:14.5px">🛡 Admin · To‘lov cheklari</div><div style="font-size:12.5px;margin-top:2px" id="home-admin-sub">${pendingLocal?`${pendingLocal} ta yangi chek tasdiqlashni kutmoqda`:"Yangi to‘lov cheklarini ko‘rish"}</div></div>
+    <span class="admin-badge" id="home-admin-cnt">${pendingLocal?`🔔 ${pendingLocal}`:"Ochish"}</span>
+  </button>`:"";
   const specialCard=specialMap().length?`<button class="card special-card" onclick="specialSection()">
       <div class="card-left">
         <div class="grade-badge">${ICO.spark}</div>
@@ -462,9 +536,26 @@ function home(){
     </button>`;
   }).join("");
 
-  app.innerHTML=bar()+`<div class="card-list">${specialCard}${cards}</div>`+
+  app.innerHTML=bar()+adminBanner+`<div class="card-list">${specialCard}${cards}</div>`+
     `<div class="upd-box"><button id="upd-h" class="btn upd-btn" onclick="checkUpdate('upd-h','upd-h-msg')">${ICO.refresh}<span>Yangilash (${verLabel()})</span></button><div id="upd-h-msg" class="upd-msg"></div></div>`+
     `<div class="note"><span class="note-ico">${ICO.info}</span><span>Har bir sinf ichida O‘zbekiston tarixi, Jahon tarixi va Aralash quiz mavjud. Faqat 6-sinf bepul; to‘g‘ri javob +${CONFIG.rightTokens}, xato javob -${CONFIG.wrongTokens} token.</span></div>`;
+  refreshOrderStateAsync();
+}
+
+async function refreshOrderStateAsync(){
+  if(!S.user)return;
+  const orders=await getOrders();
+  const added=reconcileApprovedOrders(orders);
+  if(added>0){
+    const tv=document.getElementById("tok-val");
+    if(tv)tv.textContent=S.tokens;
+  }
+  if(isAdmin()){
+    const pending=orders.filter(o=>o.status==="pending").length;
+    const sub=document.getElementById("home-admin-sub"),cnt=document.getElementById("home-admin-cnt");
+    if(sub)sub.textContent=pending?`${pending} ta yangi chek tasdiqlashni kutmoqda`:"Yangi to‘lov cheklarini ko‘rish";
+    if(cnt)cnt.textContent=pending?`🔔 ${pending}`:"Ochish";
+  }
 }
 
 function promptUnlock(id,label,price,onDone){
@@ -808,9 +899,71 @@ function allTopics(){
   app.innerHTML=bar("home()")+`<h2>Ochiq mavzular</h2><p class="section-sub">Hozircha yechish uchun tayyor mavzular</p>${body}`;
 }
 
-function wallet(notice=""){
+function fmtDate(ts){
+  try{return new Date(ts||Date.now()).toLocaleString("uz-UZ",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}catch(e){return ""}
+}
+
+function copyCardNumber(btn){
+  const raw=String(CONFIG.payment?.card||"").replace(/\s+/g,"");
+  const done=()=>{if(btn){btn.textContent="✅ Nusxalandi";setTimeout(()=>{if(btn)btn.textContent="Nusxalash"},1800)}};
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(raw).then(done).catch(()=>{
+      const ta=document.createElement("textarea");ta.value=raw;document.body.appendChild(ta);ta.select();try{document.execCommand("copy")}catch(e){}ta.remove();done();
+    });
+  }else{
+    const ta=document.createElement("textarea");ta.value=raw;document.body.appendChild(ta);ta.select();try{document.execCommand("copy")}catch(e){}ta.remove();done();
+  }
+}
+
+function compressReceipt(file){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onerror=()=>reject(new Error("Faylni o‘qib bo‘lmadi."));
+    reader.onload=()=>{
+      const img=new Image();
+      img.onerror=()=>reject(new Error("Rasm formati noto‘g‘ri."));
+      img.onload=()=>{
+        const maxSide=720;
+        let w=img.width,h=img.height;
+        if(w>maxSide||h>maxSide){
+          if(w>=h){h=Math.round(h*(maxSide/w));w=maxSide}else{w=Math.round(w*(maxSide/h));h=maxSide}
+        }
+        const c=document.createElement("canvas");
+        c.width=w;c.height=h;
+        c.getContext("2d").drawImage(img,0,0,w,h);
+        resolve(c.toDataURL("image/jpeg",0.68));
+      };
+      img.src=reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function previewReceiptImg(src){
+  closeModal();
+  const wrap=document.createElement("div");
+  wrap.id="tarix-modal";
+  wrap.className="modal-backdrop";
+  wrap.innerHTML=`<div class="modal-card" role="dialog" aria-modal="true">
+    <h3 class="modal-title" style="margin-bottom:10px">To‘lov cheki</h3>
+    <img src="${src}" alt="Chek" style="width:100%;max-height:65vh;object-fit:contain;border-radius:12px;border:1px solid var(--border)">
+    <div class="modal-actions" style="margin-top:12px"><button type="button" class="btn btn-primary" data-act="cancel">Yopish</button></div>
+  </div>`;
+  wrap.addEventListener("click",e=>{if(e.target===wrap||e.target.closest("[data-act='cancel']"))closeModal()});
+  document.body.appendChild(wrap);
+}
+
+async function wallet(notice=""){
   if(!S.user){auth();return}
   clearTimers();closeModal();setNav("wallet");
+  const allOrders=await getOrders();
+  const added=reconcileApprovedOrders(allOrders);
+  if(added>0&&!notice)notice=`To‘lovingiz tasdiqlandi! Hisobingizga +${added} token qo‘shildi.`;
+
+  const pay=CONFIG.payment||{card:"",holder:""};
+  const myOrders=allOrders.filter(o=>normEmail(o.email)===normEmail(S.user.email));
+  const pendingAdmin=isAdmin()?allOrders.filter(o=>o.status==="pending").length:0;
+
   const packs=(CONFIG.packs||[]).map((p,idx)=>`<button type="button" class="pkg-card ${idx===1?"featured":""}" onclick="buyPack(${idx})">
     <div class="card-left">
       <div class="pkg-ico">${ICO.coin}</div>
@@ -819,15 +972,32 @@ function wallet(notice=""){
           <span class="pkg-title">${p.tokens} ta token</span>
           ${p.badge?`<span class="pkg-badge ${idx===2?"teal":""}">${esc(p.badge)}</span>`:""}
         </div>
-        <div class="pkg-sub">${esc(p.label)}</div>
+        <div class="pkg-sub">${esc(p.label)} · Chek yuborish</div>
       </div>
     </div>
     <span class="pkg-buy">${p.sum.toLocaleString("ru-RU")} so‘m</span>
   </button>`).join("");
 
+  const statusLbl=s=>s==="approved"?"Tasdiqlandi":s==="rejected"?"Rad etildi":"Kutilmoqda";
+  const myOrdersHtml=myOrders.length?myOrders.map(o=>`<div class="ord-card">
+    <div class="ord-head">
+      <div>
+        <div class="ord-title">${o.tokens} ta token · ${Number(o.sum||0).toLocaleString("ru-RU")} so‘m</div>
+        <div class="ord-meta">${esc(fmtDate(o.createdAt))}${o.note?" · "+esc(o.note):""}${o.status==="rejected"&&o.rejectReason?`<br><span style="color:var(--error)">Sabab: ${esc(o.rejectReason)}</span>`:""}</div>
+      </div>
+      <span class="ord-status ${esc(o.status)}">${statusLbl(o.status)}</span>
+    </div>
+    ${o.receipt?`<img class="ord-thumb" src="${o.receipt}" alt="Chek" onclick="previewReceiptImg(this.src)">`:""}
+  </div>`).join("")
+  :`<div class="empty-box" style="padding:16px">Hozircha yuborilgan cheklar yo‘q. Yuqoridagi paketlardan birini tanlab to‘lov chekini yuboring.</div>`;
+
   app.innerHTML=bar("home()")+
-    `<h2>Jamg‘arma</h2><p class="section-sub">Token balansi va paketlarni sotib olish</p>`+
+    `<h2>Jamg‘arma</h2><p class="section-sub">Karta orqali to‘lov va chek yuborish</p>`+
     (notice?`<div class="wallet-msg">${esc(notice)}</div>`:"")+
+    (isAdmin()?`<button type="button" class="admin-alert" onclick="adminPayments('pending')">
+      <div><div style="font-weight:800;font-size:14.5px">🛡 Admin · Kelgan cheklar</div><div style="font-size:12.5px;margin-top:2px">${pendingAdmin?`${pendingAdmin} ta chek tasdiqlashni kutmoqda`:"Barcha cheklarni ko‘rish va tasdiqlash"}</div></div>
+      <span class="admin-badge">${pendingAdmin?`🔔 ${pendingAdmin}`:"Ochish"}</span>
+    </button>`:"")+
     `<div class="wallet-hero">
       <div class="wallet-top"><span class="wallet-label">Joriy balansingiz</span></div>
       <div class="wallet-bal ${S.tokens<0?"neg":""}">${ICO.coin}<span>${S.tokens} token</span></div>
@@ -836,27 +1006,186 @@ function wallet(notice=""){
         <span class="rule-chip ok">+${CONFIG.rightTokens} token · To‘g‘ri javob</span>
         <span class="rule-chip bad">-${CONFIG.wrongTokens} token · Xato javob</span>
       </div>
-    </div>
-    <div class="pkg-list">${packs}</div>
-    <div class="note"><span class="note-ico">${ICO.info}</span><span>Sinov (Demo) rejimi: paket ustiga bosib tokenlarni hisobga qo‘shib tekshirishingiz mumkin. Payme va Click orqali haqiqiy to‘lov keyin ulanadi.</span></div>`;
+    </div>`+
+    `<div class="pay-card-box">
+      <div class="pay-card-label">To‘lov uchun karta (Uzcard / Humo)</div>
+      <div class="pay-card-row">
+        <span class="pay-card-num">${esc(pay.card)}</span>
+        <button type="button" class="pay-copy-btn" onclick="copyCardNumber(this)">Nusxalash</button>
+      </div>
+      <div class="pay-card-holder">Karta egasi: ${esc(pay.holder)}</div>
+    </div>`+
+    `<div class="pkg-list">${packs}</div>`+
+    `<button type="button" class="btn btn-primary" style="margin-top:12px" onclick="buyPack(1)">📤 Chek yuborish (maxsus qism)</button>`+
+    `<div class="wallet-sec-head"><h3>Mening cheklarim</h3><button type="button" class="mini-btn" onclick="wallet()">🔄 Tekshirish</button></div>`+
+    `<div class="ord-list">${myOrdersHtml}</div>`;
 }
 
-function buyPack(idx){
-  const p=CONFIG.packs&&CONFIG.packs[idx];
-  if(!p)return;
-  showModal({
-    icon:ICO.coin,
-    tone:"warn",
-    title:`${p.tokens} ta token sotib olish`,
-    message:`Narxi: ${p.sum.toLocaleString("ru-RU")} so‘m. Haqiqiy to‘lov (Payme/Click) tez orada ulanadi — hozir sinov tariqasida +${p.tokens} token qo‘shishingiz mumkin.`,
-    cancelText:"Bekor qilish",
-    confirmText:`Qo‘shish (+${p.tokens})`,
-    onConfirm:()=>{
-      S.tokens+=p.tokens;
-      save();
-      wallet(`Hisobingizga +${p.tokens} token qo‘shildi!`);
+function buyPack(idx=0){
+  const packs=CONFIG.packs||[];
+  if(!packs.length)return;
+  const selIdx=packs[idx]?idx:0;
+  const pay=CONFIG.payment||{card:"",holder:""};
+  closeModal();
+  const wrap=document.createElement("div");
+  wrap.id="tarix-modal";
+  wrap.className="modal-backdrop";
+  const opts=packs.map((p,i)=>`<option value="${i}" ${i===selIdx?"selected":""}>${p.tokens} ta token — ${p.sum.toLocaleString("ru-RU")} so‘m</option>`).join("");
+  wrap.innerHTML=`<div class="modal-card left" role="dialog" aria-modal="true">
+    <h3 class="modal-title" style="margin-bottom:8px">To‘lov va chek yuborish</h3>
+    <p class="modal-msg" style="margin-bottom:10px">1) Kartaga pul o‘tkazing · 2) Chek rasmini yuklab yuboring. Admin (dxabibilloyev) tekshirib tasdiqlaydi.</p>
+    <div class="pay-card-box" style="padding:12px;margin-bottom:12px">
+      <div class="pay-card-row" style="margin:0 0 4px">
+        <span class="pay-card-num" style="font-size:15.5px">${esc(pay.card)}</span>
+        <button type="button" class="pay-copy-btn" id="m-copy">Nusxalash</button>
+      </div>
+      <div class="pay-card-holder" style="font-size:12px">${esc(pay.holder)}</div>
+    </div>
+    <div class="field">
+      <label class="field-label" for="rcpt-pack">Tanlangan paket</label>
+      <select id="rcpt-pack" class="field-input">${opts}</select>
+    </div>
+    <div class="field">
+      <label class="field-label">Chek rasmi (skrinshot)</label>
+      <label class="rcpt-drop" for="rcpt-file">
+        <span id="rcpt-file-lbl">📷 Chek rasmini tanlang</span>
+        <span style="font-size:12px;color:var(--text-secondary);font-weight:500">PNG, JPG yoki telefon skrinshoti</span>
+        <input id="rcpt-file" type="file" accept="image/*">
+      </label>
+      <img id="rcpt-prev" class="rcpt-preview" style="display:none" alt="Chek ko‘rinishi">
+    </div>
+    <div class="field">
+      <label class="field-label" for="rcpt-note">Izoh (ixtiyoriy)</label>
+      <input id="rcpt-note" class="field-input" type="text" maxlength="80" placeholder="Masalan: Click orqali yubordim">
+      <div id="rcpt-err" class="field-err"></div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-secondary" data-act="cancel">Bekor qilish</button>
+      <button type="button" class="btn btn-primary" id="rcpt-send">Chekni yuborish</button>
+    </div>
+  </div>`;
+
+  let compressed="";
+  wrap.addEventListener("click",async e=>{
+    if(e.target&&e.target.id==="m-copy"){copyCardNumber(e.target);return}
+    const act=e.target&&e.target.closest("[data-act]")?.getAttribute("data-act");
+    if(e.target===wrap||act==="cancel"){closeModal();return}
+    if(e.target&&e.target.id==="rcpt-send"){
+      const err=document.getElementById("rcpt-err");
+      if(!compressed){if(err)err.textContent="Iltimos, avval to‘lov cheki rasmini tanlang.";return}
+      const pIdx=Number(document.getElementById("rcpt-pack")?.value||0);
+      const pack=packs[pIdx]||packs[0];
+      const note=(document.getElementById("rcpt-note")?.value||"").trim();
+      const btn=document.getElementById("rcpt-send");
+      if(btn){btn.disabled=true;btn.textContent="Yuborilmoqda..."}
+      const ord={
+        id:"ord_"+Date.now()+"_"+Math.random().toString(36).slice(2,6),
+        email:normEmail(S.user.email),
+        userName:S.user.name,
+        userHandle:S.user.handle,
+        userId:S.user.id,
+        tokens:pack.tokens,
+        sum:pack.sum,
+        packLabel:pack.label,
+        note,
+        receipt:compressed,
+        status:"pending",
+        rejectReason:"",
+        createdAt:Date.now(),
+        reviewedAt:0,
+        reviewedBy:""
+      };
+      upsertLocalOrder(ord);
+      await cloudPushOrder(ord);
+      closeModal();
+      wallet("Chekingiz adminga yuborildi! Tasdiqlangandan so‘ng tokenlar hisobingizga qo‘shiladi.");
     }
   });
+  document.body.appendChild(wrap);
+  const fileInp=document.getElementById("rcpt-file");
+  if(fileInp)fileInp.addEventListener("change",async ev=>{
+    const f=ev.target.files&&ev.target.files[0];
+    const err=document.getElementById("rcpt-err"),prev=document.getElementById("rcpt-prev"),lbl=document.getElementById("rcpt-file-lbl");
+    if(!f)return;
+    if(err)err.textContent="";
+    if(lbl)lbl.textContent="⏳ Rasm tayyorlanmoqda...";
+    try{
+      compressed=await compressReceipt(f);
+      if(prev){prev.src=compressed;prev.style.display="block"}
+      if(lbl)lbl.textContent="✅ "+f.name;
+    }catch(ex){
+      compressed="";
+      if(err)err.textContent=ex.message||"Rasmni yuklab bo‘lmadi.";
+      if(lbl)lbl.textContent="📷 Chek rasmini tanlang";
+    }
+  });
+}
+
+async function adminPayments(tab="pending"){
+  if(!S.user||!isAdmin()){home();return}
+  clearTimers();closeModal();setNav("wallet");
+  const all=await getOrders();
+  const counts={
+    pending:all.filter(o=>o.status==="pending").length,
+    approved:all.filter(o=>o.status==="approved").length,
+    rejected:all.filter(o=>o.status==="rejected").length,
+    all:all.length
+  };
+  const filtered=tab==="all"?all:all.filter(o=>o.status===tab);
+  const hasCloud=Boolean(CONFIG.firebase&&CONFIG.firebase.projectId&&CONFIG.firebase.apiKey);
+  const statusLbl=s=>s==="approved"?"Tasdiqlandi":s==="rejected"?"Rad etildi":"Kutilmoqda";
+
+  const cardsHtml=filtered.length?filtered.map(o=>`<div class="ord-card">
+    <div class="ord-head">
+      <div>
+        <div class="ord-title">${esc(o.userName||"Foydalanuvchi")} (@${esc(o.userHandle||"user")})</div>
+        <div class="ord-meta">
+          ${esc(o.email)} · ID: ${esc(o.userId||"-")}<br>
+          <b>${o.tokens} ta token</b> (${Number(o.sum||0).toLocaleString("ru-RU")} so‘m) · ${esc(fmtDate(o.createdAt))}
+          ${o.note?`<br>Izoh: ${esc(o.note)}`:""}
+          ${o.status==="rejected"&&o.rejectReason?`<br><span style="color:var(--error)">Rad etish sababi: ${esc(o.rejectReason)}</span>`:""}
+        </div>
+      </div>
+      <span class="ord-status ${esc(o.status)}">${statusLbl(o.status)}</span>
+    </div>
+    ${o.receipt?`<img class="ord-thumb" src="${o.receipt}" alt="Chek" onclick="previewReceiptImg(this.src)">`:""}
+    ${o.status==="pending"?`<div class="ord-actions">
+      <button type="button" class="btn btn-primary" style="margin-top:0;padding:10px" onclick="reviewOrder('${esc(o.id)}','approved')">✅ Tasdiqlash (+${o.tokens})</button>
+      <button type="button" class="btn btn-danger" style="margin-top:0;padding:10px" onclick="reviewOrder('${esc(o.id)}','rejected')">❌ Rad etish</button>
+    </div>`:""}
+  </div>`).join("")
+  :`<div class="empty-box" style="padding:18px">Bu bo‘limda hozircha cheklar yo‘q.</div>`;
+
+  app.innerHTML=bar("wallet()")+
+    `<h2>🛡 Admin · To‘lov cheklari</h2>`+
+    `<p class="section-sub">Foydalanuvchilar yuborgan to‘lov cheklarini tekshirish</p>`+
+    (!hasCloud?`<div class="note" style="margin-top:0;margin-bottom:12px"><span class="note-ico">${ICO.info}</span><span>Hozir lokal rejimda (faqat shu qurilmadagi cheklar ko‘rinadi). Barcha telefonlardan cheklar kelishi uchun <b>config.js</b> ga Firebase ulanishi kerak.</span></div>`:"")+
+    `<div class="prof-tabs" style="margin-bottom:12px">
+      <button type="button" class="prof-tab ${tab==="pending"?"active":""}" onclick="adminPayments('pending')">Yangi (${counts.pending})</button>
+      <button type="button" class="prof-tab ${tab==="approved"?"active":""}" onclick="adminPayments('approved')">Tasdiqlangan (${counts.approved})</button>
+      <button type="button" class="prof-tab ${tab==="rejected"?"active":""}" onclick="adminPayments('rejected')">Rad (${counts.rejected})</button>
+      <button type="button" class="prof-tab ${tab==="all"?"active":""}" onclick="adminPayments('all')">Barchasi (${counts.all})</button>
+    </div>`+
+    `<div class="ord-list">${cardsHtml}</div>`;
+}
+
+async function reviewOrder(id,status){
+  if(!isAdmin())return;
+  const all=await getOrders();
+  const ord=all.find(o=>o.id===id);
+  if(!ord)return;
+  let reason="";
+  if(status==="rejected"){
+    reason=prompt("Rad etish sababini yozing (ixtiyoriy):","Chek tasdiqlanmadi");
+    if(reason===null)return;
+  }
+  ord.status=status;
+  ord.rejectReason=reason||"";
+  ord.reviewedAt=Date.now();
+  ord.reviewedBy=normEmail(S.user.email);
+  upsertLocalOrder(ord);
+  await cloudPushOrder(ord);
+  adminPayments(status==="approved"?"pending":"pending");
 }
 
 function openResultEntry(key){
