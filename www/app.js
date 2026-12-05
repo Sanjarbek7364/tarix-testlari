@@ -71,10 +71,22 @@ const isFreeUser=()=>Boolean(S.user&&Array.isArray(CONFIG.freeEmails)&&CONFIG.fr
 const specialMap=()=>typeof SPECIAL!=="undefined"&&Array.isArray(SPECIAL)?SPECIAL:[];
 const getBook=id=>BOOKS[id]||specialMap().find(x=>x.id===id)||null;
 const isSpecialId=id=>typeof id==="string"&&id.startsWith("sp-");
-const sectionLabel=id=>isSpecialId(id)?(getBook(id)?.title||"Maxsus bo‘lim"):`${id}-sinf`;
+const isMixId=id=>typeof id==="string"&&id.startsWith("mix-");
+const sectionLabel=id=>isSpecialId(id)?(getBook(id)?.title||"Maxsus bo‘lim"):isMixId(id)?`${id.slice(4)}-sinf · Aralash quiz`:`${id}-sinf`;
 const isSectionOpen=(id,price)=>isFreeUser()||S.unlocked.includes(id)||price===0;
 const isGradeOpen=g=>isSectionOpen(g,CONFIG.price[g]);
 const isSpecialOpen=id=>isSectionOpen(id,CONFIG.specialPrice??100);
+function getGradeSubjects(g){
+  const b=BOOKS[g];
+  const uzCustom=(typeof BOOKS_UZ!=="undefined"&&BOOKS_UZ[g]&&BOOKS_UZ[g].topics)?BOOKS_UZ[g].topics:null;
+  const uzArr=uzCustom||(b&&b.uzTopics)||(b&&b.subjects&&b.subjects.uz&&b.subjects.uz.topics)||null;
+  const jhArr=(b&&b.jahonTopics)||(b&&b.subjects&&b.subjects.jahon&&b.subjects.jahon.topics)||null;
+  const raw=b&&Array.isArray(b.topics)?b.topics:[];
+  const isUzTitle=b&&/o[‘'`]?zbek/i.test(b.title||"");
+  const uz=uzArr?uzArr.map((t,i)=>({t,idx:i,subj:"uz",rKey:`${g}-uz-${i}`})):raw.map((t,i)=>({t,idx:i,subj:"uz",rKey:`${g}-${i}`})).filter(x=>x.t.subject==="uz"||(!x.t.subject&&isUzTitle));
+  const jahon=jhArr?jhArr.map((t,i)=>({t,idx:i,subj:"jahon",rKey:`${g}-jh-${i}`})):raw.map((t,i)=>({t,idx:i,subj:"jahon",rKey:`${g}-${i}`})).filter(x=>!x.t.subject?!isUzTitle:x.t.subject==="jahon");
+  return {uz,jahon,total:uz.length+jahon.length};
+}
 const LETTERS=["A","B","C","D","E","F"];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function hashPass(email,pass){
@@ -176,11 +188,22 @@ function showModal({icon=ICO.info,tone="",title,message,confirmText="Tushunarli"
 // ===== STATISTIKA HISOBLAGICHLARI =====
 function calcStats(){
   const entries=Object.entries(S.results||{}).map(([k,v])=>{
+    const [r,t]=String(v).split("/").map(Number);
+    if(k.startsWith("mix-")){
+      const g=k.slice(4);
+      return {key:k,g,i:"mix",mixed:true,right:r||0,total:t||1,score:v,title:`${g}-sinf · Aralash quiz`,bookTitle:"Aralash quiz"};
+    }
+    const uzM=k.match(/^(\d+)-uz-(\d+)$/),jhM=k.match(/^(\d+)-jh-(\d+)$/);
+    if(uzM||jhM){
+      const m=uzM||jhM,g=Number(m[1]),idx=Number(m[2]),subj=uzM?"uz":"jahon";
+      const list=getGradeSubjects(g)[subj];
+      const item=list&&list[idx];
+      return {key:k,g,i:idx,subj,right:r||0,total:t||(item?item.t.qs.length:30),score:v,title:item?item.t.name:`${g}-sinf · ${idx+1}-mavzu`,bookTitle:subj==="uz"?"O‘zbekiston tarixi":"Jahon tarixi"};
+    }
     const idx=k.lastIndexOf("-");
     const rawG=idx>0?k.slice(0,idx):k;
     const g=/^\d+$/.test(rawG)?Number(rawG):rawG;
     const i=idx>0?Number(k.slice(idx+1)):0;
-    const [r,t]=String(v).split("/").map(Number);
     const book=getBook(g),topic=book&&book.topics[i];
     return {key:k,g,i,right:r||0,total:t||(topic?topic.qs.length:30),score:v,title:topic?topic.name:`${sectionLabel(g)} · ${(i||0)+1}-mavzu`,bookTitle:book?book.title:""};
   });
@@ -418,17 +441,19 @@ function home(){
 
   const cards=[6,7,8,9,10,11].map(g=>{
     const open=isGradeOpen(g);
-    const has=BOOKS[g];
-    const cls=open?(has?"":"muted"):"lock";
+    const sub=getGradeSubjects(g);
+    const cls=open?"":"lock";
     const meta=open
-      ?(has?`<span class="badge-teal"><span class="dot-teal"></span>${BOOKS[g].topics.length} ta mavzu</span>`:`<span>Savollar tez orada</span>`)
+      ?(sub.total>0
+        ?`<span class="badge-teal"><span class="dot-teal"></span>${sub.total} ta mavzu</span><span>O‘zbekiston · Jahon · Aralash</span>`
+        :`<span>O‘zbekiston · Jahon · Aralash</span>`)
       :`<span class="badge-price">${ICO.coin}<span>${CONFIG.price[g]} token kerak</span></span>`;
     const rightIco=open?ICO.chevron:ICO.lock;
     return `<button class="card ${cls}" onclick="openGrade(${g})">
       <div class="card-left">
         <div class="grade-badge">${g}</div>
         <div class="card-body">
-          <div class="card-title">${g}-sinf${has?" · "+esc(BOOKS[g].title):""}</div>
+          <div class="card-title">${g}-sinf</div>
           <div class="card-meta">${meta}</div>
         </div>
       </div>
@@ -436,10 +461,9 @@ function home(){
     </button>`;
   }).join("");
 
-  const summary=Object.keys(BOOKS).sort((a,b)=>a-b).map(g=>`${g}-sinf (${BOOKS[g].topics.length} ta mavzu)`).join(", ");
   app.innerHTML=bar()+`<div class="card-list">${specialCard}${cards}</div>`+
     `<div class="upd-box"><button id="upd-h" class="btn upd-btn" onclick="checkUpdate('upd-h','upd-h-msg')">${ICO.refresh}<span>Yangilash (${verLabel()})</span></button><div id="upd-h-msg" class="upd-msg"></div></div>`+
-    `<div class="note"><span class="note-ico">${ICO.info}</span><span>Faqat 6-sinf bepul, 7–11-sinflar hamda Maxsus bo‘lim token bilan ochiladi. Har bir to‘g‘ri javob +${CONFIG.rightTokens}, xato javob -${CONFIG.wrongTokens} token. Mavjud testlar: ${summary}.</span></div>`;
+    `<div class="note"><span class="note-ico">${ICO.info}</span><span>Har bir sinf ichida O‘zbekiston tarixi, Jahon tarixi va Aralash quiz mavjud. Faqat 6-sinf bepul; to‘g‘ri javob +${CONFIG.rightTokens}, xato javob -${CONFIG.wrongTokens} token.</span></div>`;
 }
 
 function promptUnlock(id,label,price,onDone){
@@ -515,19 +539,203 @@ function openSpecialItem(id){
 
 function openGrade(g){
   if(!isGradeOpen(g)){
-    promptUnlock(g,`${g}-sinf`,CONFIG.price[g],()=>home());
+    promptUnlock(g,`${g}-sinf`,CONFIG.price[g],()=>gradeMenu(g));
     return;
   }
-  if(!BOOKS[g]){
-    showModal({
-      icon:ICO.info,
-      title:`${g}-sinf`,
-      message:"Bu sinf savollari tez orada qo‘shiladi.",
-      confirmText:"Tushunarli"
-    });
-    return;
+  gradeMenu(g);
+}
+
+function gradeMenu(g){
+  if(!S.user){auth();return}
+  clearTimers();closeModal();setNav("home");
+  const sub=getGradeSubjects(g);
+  app.innerHTML=bar("home()")+
+    `<h2>${g}-sinf</h2>`+
+    `<p class="section-sub">Yo‘nalish yoki aralash testni tanlang</p>`+
+    `<div class="card-list">
+      <button class="card ${sub.uz.length?"":"muted"}" onclick="subjectTopics(${g},'uz')">
+        <div class="card-left">
+          <div class="grade-badge">O‘Z</div>
+          <div class="card-body">
+            <div class="card-title">${g}-sinf O‘zbekiston tarixi</div>
+            <div class="card-meta">${sub.uz.length?`<span class="badge-teal"><span class="dot-teal"></span>${sub.uz.length} ta mavzu</span>`:`<span>Savollar tez orada</span>`}</div>
+          </div>
+        </div>
+        <span class="card-action">${ICO.chevron}</span>
+      </button>
+      <button class="card ${sub.jahon.length?"":"muted"}" onclick="subjectTopics(${g},'jahon')">
+        <div class="card-left">
+          <div class="grade-badge">JH</div>
+          <div class="card-body">
+            <div class="card-title">${g}-sinf Jahon tarixi</div>
+            <div class="card-meta">${sub.jahon.length?`<span class="badge-teal"><span class="dot-teal"></span>${sub.jahon.length} ta mavzu</span>`:`<span>Savollar tez orada</span>`}</div>
+          </div>
+        </div>
+        <span class="card-action">${ICO.chevron}</span>
+      </button>
+      <button class="card mix-card" onclick="mixedSetup(${g})">
+        <div class="card-left">
+          <div class="grade-badge">${ICO.spark}</div>
+          <div class="card-body">
+            <div class="card-title">${g}-sinf Aralash quiz</div>
+            <div class="card-meta"><span>Mavzular va test sonini tanlab yeching</span></div>
+          </div>
+        </div>
+        <span class="card-action">${ICO.chevron}</span>
+      </button>
+    </div>`;
+}
+
+function subjectTopics(g,subj){
+  clearTimers();closeModal();setNav("topics");
+  const sub=getGradeSubjects(g);
+  const items=subj==="uz"?sub.uz:sub.jahon;
+  const title=subj==="uz"?"O‘zbekiston tarixi":"Jahon tarixi";
+  const body=items.length?`<div class="card-list">`+items.map((item,i)=>{
+    const r=S.results[item.rKey];
+    return `<button class="card" onclick="startSubject(${g},'${subj}',${i})">
+      <div class="card-left">
+        <div class="grade-badge">${i+1}</div>
+        <div class="card-body">
+          <div class="card-title">${esc(item.t.name)}</div>
+          <div class="card-meta">
+            <span>${item.t.qs.length} ta savol · ${CONFIG.minutes} daqiqa</span>
+            ${r?`<span class="badge-best">Eng yaxshi: ${esc(r)}</span>`:""}
+          </div>
+        </div>
+      </div>
+      <span class="card-action">${ICO.chevron}</span>
+    </button>`;
+  }).join("")+`</div>`
+  :`<div class="empty-box">${g}-sinf ${title} savollari tez orada qo‘shiladi.<button class="btn btn-secondary" onclick="gradeMenu(${g})">Orqaga</button></div>`;
+
+  app.innerHTML=bar(`gradeMenu(${g})`)+
+    `<h2>${g}-sinf · ${title}</h2>`+
+    `<p class="section-sub">${items.length?items.length+" ta mavzu mavjud":"Tez orada qo‘shiladi"}</p>`+
+    body;
+}
+
+let MIX={g:7,sel:{},count:20};
+function mixedSetup(g){
+  clearTimers();closeModal();setNav("home");
+  const sub=getGradeSubjects(g);
+  const all=[...sub.jahon.map((x,i)=>({id:"jahon-"+i,subj:"jahon",item:x})),...sub.uz.map((x,i)=>({id:"uz-"+i,subj:"uz",item:x}))];
+  const sel={};
+  all.forEach(x=>{sel[x.id]=true});
+  const total=all.reduce((a,x)=>a+x.item.t.qs.length,0);
+  MIX={g,sel,count:total>=20?20:total};
+  renderMixedSetup();
+}
+
+function toggleMixTopic(id){
+  MIX.sel[id]=!MIX.sel[id];
+  renderMixedSetup();
+}
+
+function toggleMixAll(subj,flag){
+  const sub=getGradeSubjects(MIX.g);
+  const list=subj==="uz"?sub.uz:sub.jahon;
+  list.forEach((_,i)=>{MIX.sel[`${subj}-${i}`]=flag});
+  renderMixedSetup();
+}
+
+function setMixCount(val){
+  const max=getMixPoolSize();
+  const n=parseInt(val,10);
+  if(!isNaN(n))MIX.count=Math.max(1,Math.min(max||1,n));
+  renderMixedSetup();
+}
+
+function getMixPoolSize(){
+  const sub=getGradeSubjects(MIX.g);
+  let sum=0;
+  sub.jahon.forEach((x,i)=>{if(MIX.sel["jahon-"+i])sum+=x.t.qs.length});
+  sub.uz.forEach((x,i)=>{if(MIX.sel["uz-"+i])sum+=x.t.qs.length});
+  return sum;
+}
+
+function renderMixedSetup(){
+  const g=MIX.g,sub=getGradeSubjects(g);
+  const avail=getMixPoolSize();
+  if(avail>0&&(MIX.count<1||MIX.count>avail))MIX.count=Math.min(20,avail);
+  const chosen=avail>0?MIX.count:0;
+
+  const buildList=(list,subj)=>{
+    if(!list.length)return `<div class="mix-empty">Mavzular tez orada qo‘shiladi</div>`;
+    return `<div class="mix-list">${list.map((x,i)=>{
+      const id=`${subj}-${i}`,on=Boolean(MIX.sel[id]);
+      return `<button type="button" class="mix-opt ${on?"on":""}" onclick="toggleMixTopic('${id}')">
+        <span class="mix-chk">${on?ICO.check:""}</span>
+        <div>
+          <div class="mix-opt-name">${esc(x.t.name)}</div>
+          <div class="mix-opt-meta">${x.t.qs.length} ta savol</div>
+        </div>
+      </button>`;
+    }).join("")}</div>`;
+  };
+
+  const jhAllOn=sub.jahon.length>0&&sub.jahon.every((_,i)=>MIX.sel["jahon-"+i]);
+  const uzAllOn=sub.uz.length>0&&sub.uz.every((_,i)=>MIX.sel["uz-"+i]);
+  const presets=[10,15,20,30,45].filter(n=>n<=avail);
+
+  app.innerHTML=bar(`gradeMenu(${g})`)+
+    `<h2>${g}-sinf · Aralash quiz</h2>`+
+    `<p class="section-sub">Jahon va O‘zbekiston tarixidan mavzularni hamda umumiy test sonini tanlang</p>`+
+    `<div class="mix-sec">
+      <div class="mix-sec-head">
+        <span class="mix-sec-title">Jahon tarixi</span>
+        ${sub.jahon.length>1?`<button type="button" class="mix-sec-act" onclick="toggleMixAll('jahon',${!jhAllOn})">${jhAllOn?"Tozalash":"Barchasi"}</button>`:""}
+      </div>
+      ${buildList(sub.jahon,"jahon")}
+    </div>`+
+    `<div class="mix-sec">
+      <div class="mix-sec-head">
+        <span class="mix-sec-title">O‘zbekiston tarixi</span>
+        ${sub.uz.length>1?`<button type="button" class="mix-sec-act" onclick="toggleMixAll('uz',${!uzAllOn})">${uzAllOn?"Tozalash":"Barchasi"}</button>`:""}
+      </div>
+      ${buildList(sub.uz,"uz")}
+    </div>`+
+    `<div class="mix-sec">
+      <div class="mix-sec-head"><span class="mix-sec-title">Umumiy nechta test?</span></div>
+      ${avail>0?`<div class="mix-presets">
+        ${presets.map(n=>`<button type="button" class="mix-chip ${chosen===n?"on":""}" onclick="setMixCount(${n})">${n}</button>`).join("")}
+        <button type="button" class="mix-chip ${chosen===avail?"on":""}" onclick="setMixCount(${avail})">Barchasi (${avail})</button>
+      </div>
+      <div class="mix-count-row">
+        <span class="mix-opt-meta" style="font-size:13.5px;margin:0">Yoki o‘zingiz kiriting (1–${avail}):</span>
+        <input id="mix-num" class="field-input" type="number" min="1" max="${avail}" value="${chosen}" onchange="setMixCount(this.value)">
+      </div>
+      <div class="mix-summary">Tanlangan mavzulardan aralashtirib jami <b>${chosen}</b> ta test beriladi.</div>`
+      :`<div class="mix-empty">Test boshlash uchun kamida bitta mavzuni tanlang (yoki mavzular qo‘shilishini kuting).</div>`}
+    </div>`+
+    `<button type="button" class="btn btn-primary" ${avail<1?"disabled":""} onclick="launchMixed()">Aralash testni boshlash</button>`;
+}
+
+function shuffleArr(arr){
+  const a=[...arr];
+  for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
+  return a;
+}
+
+function launchMixed(){
+  const g=MIX.g,sub=getGradeSubjects(g);
+  const buckets=[];
+  sub.jahon.forEach((x,i)=>{if(MIX.sel["jahon-"+i])buckets.push(shuffleArr(x.t.qs))});
+  sub.uz.forEach((x,i)=>{if(MIX.sel["uz-"+i])buckets.push(shuffleArr(x.t.qs))});
+  if(!buckets.length)return;
+  const inp=document.getElementById("mix-num");
+  if(inp){const v=parseInt(inp.value,10);if(!isNaN(v)&&v>=1)MIX.count=v}
+  const totalAvail=buckets.reduce((a,b)=>a+b.length,0);
+  const target=Math.max(1,Math.min(totalAvail,MIX.count||totalAvail));
+  const picked=[];
+  while(picked.length<target){
+    let added=false;
+    for(const b of buckets){
+      if(b.length&&picked.length<target){picked.push(b.pop());added=true}
+    }
+    if(!added)break;
   }
-  topics(g);
+  startMixed(g,shuffleArr(picked));
 }
 
 function topics(g){
@@ -560,27 +768,41 @@ function topics(g){
 
 function allTopics(){
   clearTimers();closeModal();setNav("topics");
-  const allIds=[...specialMap().filter(sp=>sp.topics&&sp.topics.length&&isSpecialOpen(sp.id)).map(sp=>sp.id),...[6,7,8,9,10,11].filter(g=>BOOKS[g]&&isGradeOpen(g))];
-  const blocks=allIds.map(g=>{
-    const book=getBook(g);
-    const items=book.topics.map((t,i)=>{
-      const r=S.results[g+"-"+i];
-      return `<button class="card" onclick="start('${esc(g)}',${i})">
+  const spCards=specialMap().filter(sp=>sp.topics&&sp.topics.length&&isSpecialOpen(sp.id)).map(sp=>
+    sp.topics.map((t,i)=>{
+      const r=S.results[sp.id+"-"+i];
+      return `<button class="card" onclick="start('${esc(sp.id)}',${i})">
         <div class="card-left">
-          <div class="grade-badge">${isSpecialId(g)?ICO.spark:g}</div>
+          <div class="grade-badge">${ICO.spark}</div>
           <div class="card-body">
             <div class="card-title">${esc(t.name)}</div>
-            <div class="card-meta">
-              <span>${sectionLabel(g)} · ${t.qs.length} ta savol</span>
-              ${r?`<span class="badge-best">Eng yaxshi: ${esc(r)}</span>`:""}
-            </div>
+            <div class="card-meta"><span>${esc(sp.title)} · ${t.qs.length} ta savol</span>${r?`<span class="badge-best">Eng yaxshi: ${esc(r)}</span>`:""}</div>
+          </div>
+        </div>
+        <span class="card-action">${ICO.chevron}</span>
+      </button>`;
+    }).join("")
+  ).join("");
+
+  const grCards=[6,7,8,9,10,11].filter(g=>isGradeOpen(g)).map(g=>{
+    const sub=getGradeSubjects(g);
+    const renderSub=(list,subj,label)=>list.map((item,i)=>{
+      const r=S.results[item.rKey];
+      return `<button class="card" onclick="startSubject(${g},'${subj}',${i})">
+        <div class="card-left">
+          <div class="grade-badge">${g}</div>
+          <div class="card-body">
+            <div class="card-title">${esc(item.t.name)}</div>
+            <div class="card-meta"><span>${g}-sinf · ${label} · ${item.t.qs.length} ta savol</span>${r?`<span class="badge-best">Eng yaxshi: ${esc(r)}</span>`:""}</div>
           </div>
         </div>
         <span class="card-action">${ICO.chevron}</span>
       </button>`;
     }).join("");
-    return items;
+    return renderSub(sub.uz,"uz","O‘zbekiston tarixi")+renderSub(sub.jahon,"jahon","Jahon tarixi");
   }).join("");
+
+  const blocks=spCards+grCards;
   const body=blocks?`<div class="card-list">${blocks}</div>`:`<div class="empty-box">Hozircha ochiq mavzular yo‘q. 6-sinf bepul (savollar tez orada), 7–11-sinflar hamda Maxsus bo‘limni token bilan ochishingiz mumkin.<button class="btn btn-primary" onclick="wallet()">Jamg‘armaga o‘tish</button></div>`;
   app.innerHTML=bar("home()")+`<h2>Ochiq mavzular</h2><p class="section-sub">Hozircha yechish uchun tayyor mavzular</p>${body}`;
 }
@@ -636,14 +858,29 @@ function buyPack(idx){
   });
 }
 
+function openResultEntry(key){
+  if(key.startsWith("mix-")){mixedSetup(Number(key.slice(4)));return}
+  const uzM=key.match(/^(\d+)-uz-(\d+)$/),jhM=key.match(/^(\d+)-jh-(\d+)$/);
+  if(uzM||jhM){
+    const m=uzM||jhM;
+    startSubject(Number(m[1]),uzM?"uz":"jahon",Number(m[2]));
+    return;
+  }
+  const idx=key.lastIndexOf("-");
+  const rawG=idx>0?key.slice(0,idx):key;
+  const g=/^\d+$/.test(rawG)?Number(rawG):rawG;
+  const i=idx>0?Number(key.slice(idx+1)):0;
+  start(g,i);
+}
+
 function resultsOverview(){
   clearTimers();closeModal();setNav("results");
   const st=calcStats();
   const list=st.entries.length?st.entries.map(e=>{
     const pct=e.total>0?Math.round((e.right/e.total)*100):0;
-    return `<button class="card" onclick="start('${esc(e.g)}',${e.i})">
+    return `<button class="card" onclick="openResultEntry('${esc(e.key)}')">
       <div class="card-left">
-        <div class="grade-badge">${isSpecialId(e.g)?ICO.spark:e.g}</div>
+        <div class="grade-badge">${isSpecialId(e.g)||e.mixed?ICO.spark:e.g}</div>
         <div class="card-body">
           <div class="card-title">${esc(e.title)}</div>
           <div class="card-meta">
@@ -674,12 +911,12 @@ function profile(tab){
   if(profTab==="results"){
     panelHtml=st.entries.length?st.entries.map(e=>{
       const pct=e.total>0?Math.round((e.right/e.total)*100):0;
-      return `<button class="card" onclick="start('${esc(e.g)}',${e.i})">
+      return `<button class="card" onclick="openResultEntry('${esc(e.key)}')">
         <div class="card-left">
-          <div class="grade-badge">${isSpecialId(e.g)?ICO.spark:e.g}</div>
+          <div class="grade-badge">${isSpecialId(e.g)||e.mixed?ICO.spark:e.g}</div>
           <div class="card-body">
             <div class="card-title">${esc(e.title)}</div>
-            <div class="card-meta"><span class="badge-best">${esc(e.score)} · ${pct}%</span><span>${esc(sectionLabel(e.g))}</span></div>
+            <div class="card-meta"><span class="badge-best">${esc(e.score)} · ${pct}%</span><span>${esc(e.mixed?"Aralash quiz":sectionLabel(e.g))}</span></div>
           </div>
         </div>
         <span class="card-action">${ICO.chevron}</span>
@@ -689,12 +926,11 @@ function profile(tab){
   }else if(profTab==="grades"){
     panelHtml=[6,7,8,9,10,11].map(g=>{
       const open=isGradeOpen(g);
-      const has=BOOKS[g];
       return `<button class="card ${open?"":"lock"}" onclick="openGrade(${g})">
         <div class="card-left">
           <div class="grade-badge">${g}</div>
           <div class="card-body">
-            <div class="card-title">${g}-sinf${has?" · "+esc(BOOKS[g].title):""}</div>
+            <div class="card-title">${g}-sinf</div>
             <div class="card-meta">${open?`<span class="badge-teal"><span class="dot-teal"></span>Ochiq</span>`:`<span>${CONFIG.price[g]} token</span>`}</div>
           </div>
         </div>
@@ -827,11 +1063,8 @@ function openEditProfile(){
 
 // ===== TEST JARAYONI =====
 let T;
-function start(g,i){
-  const book=getBook(g);
-  if(!book||!book.topics[i])return;
-  const qs=book.topics[i].qs;
-  T={g,i,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,locked:false,qs};
+function runQuiz(state){
+  T=state;
   clearTimers();closeModal();setNav("");
   timerId=setInterval(()=>{
     T.left--;
@@ -842,6 +1075,24 @@ function start(g,i){
     if(pill)pill.classList.toggle("low",T.left<=60);
   },1000);
   show();
+}
+
+function start(g,i){
+  const book=getBook(g);
+  if(!book||!book.topics[i])return;
+  runQuiz({g,i,rKey:g+"-"+i,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,locked:false,qs:book.topics[i].qs});
+}
+
+function startSubject(g,subj,idx){
+  const sub=getGradeSubjects(g);
+  const item=(subj==="uz"?sub.uz:sub.jahon)[idx];
+  if(!item)return;
+  runQuiz({g,i:idx,subj,rKey:item.rKey,label:`${g}-sinf · ${subj==="uz"?"O‘zbekiston tarixi":"Jahon tarixi"}`,topicName:item.t.name,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,locked:false,qs:item.t.qs});
+}
+
+function startMixed(g,qs){
+  if(!qs||!qs.length)return;
+  runQuiz({g,i:"mix",mixed:true,rKey:"mix-"+g,label:`${g}-sinf · Aralash quiz`,topicName:`Aralash quiz (${qs.length} ta savol)`,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,locked:false,qs});
 }
 
 const fmt=s=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
@@ -873,7 +1124,7 @@ function show(){
     </div>
     <div class="prog"><i id="prog-fill" style="width:${pct}%"></i></div>
     <div class="q-card">
-      <span class="q-eyebrow">${esc(sectionLabel(T.g))} · ${T.n+1}-savol</span>
+      <span class="q-eyebrow">${esc(T.label||sectionLabel(T.g))} · ${T.n+1}-savol</span>
       <p class="q">${esc(q.q)}</p>
     </div>
     <div class="opts">${q.o.map((o,k)=>`<button class="opt" onclick="pick(${k},this)">
@@ -931,7 +1182,7 @@ function finish(){
   if(T.done)return;
   T.done=true;
   clearTimers();closeModal();setNav("home");
-  const key=T.g+"-"+T.i,sc=T.right+"/"+T.qs.length,delta=T.right*CONFIG.rightTokens-T.wrong*CONFIG.wrongTokens;
+  const key=T.rKey||(T.g+"-"+T.i),sc=T.right+"/"+T.qs.length,delta=T.right*CONFIG.rightTokens-T.wrong*CONFIG.wrongTokens;
   const best=parseInt(S.results[key]);
   if(!(best>=T.right)){S.results[key]=sc}
   S.stats.tests=(S.stats.tests||0)+1;
@@ -941,7 +1192,10 @@ function finish(){
 
   const total=T.qs.length,unanswered=total-T.right-T.wrong,pct=Math.round((T.right/total)*100);
   const barColor=pct>=70?"var(--success)":pct>=40?"var(--primary-blue)":"var(--gold)";
-  const topicName=getBook(T.g)&&getBook(T.g).topics[T.i]?getBook(T.g).topics[T.i].name:"";
+  const topicName=T.topicName||(getBook(T.g)&&getBook(T.g).topics[T.i]?getBook(T.g).topics[T.i].name:"");
+  const retryFn=T.mixed?"launchMixed()":T.subj?`startSubject(${T.g},'${T.subj}',${T.i})`:`start('${esc(T.g)}',${T.i})`;
+  const backFn=T.mixed?`mixedSetup(${T.g})`:T.subj?`subjectTopics(${T.g},'${T.subj}')`:`topics('${esc(T.g)}')`;
+  const backLbl=T.mixed?"Aralash quiz sozlamalari":"Mavzular";
 
   app.innerHTML=bar("home()")+
     `<h2>Natija</h2>
@@ -960,8 +1214,8 @@ function finish(){
       </div>
     </div>
     <div class="btn-stack">
-      <button class="btn btn-primary" onclick="start('${esc(T.g)}',${T.i})">Qayta ishlash</button>
-      <button class="btn btn-secondary" onclick="topics('${esc(T.g)}')">Mavzular</button>
+      <button class="btn btn-primary" onclick="${retryFn}">Qayta ishlash</button>
+      <button class="btn btn-secondary" onclick="${backFn}">${backLbl}</button>
     </div>`;
 }
 
