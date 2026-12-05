@@ -147,3 +147,9 @@ Q("1991-yildan boshlangan bosqichda qaysi jarayon xarakterli?","“Uchinchi duny
 Q("Darslik qanday bilimlarni shakllantirishga xizmat qiladi?","Ilgʻor tajribani Oʻzbekistonda ijodiy qoʻllashga imkon beruvchi bilimlarni","Tarixiy voqealarni yod olishga yoʻnaltirilgan bilimlarni","Faqat Yevropa tarixiga oid bilimlarni","Jahon tarixini Oʻzbekiston tarixidan ajratuvchi bilimlarni"),
 Q("1895-yilda muhandis V. I. Lopushinskiy nima ishlab chiqdi?","Yuk lokomotivini","Yoʻlovchi vagonini","Bugʻ dvigatelini","Elektrovozni")
 ]}]};
+const SPECIAL=[
+{id:"sp-1",num:1,title:"Hukmdor yillari",topics:[]},
+{id:"sp-2",num:2,title:"Sulolalar",topics:[]},
+{id:"sp-3",num:3,title:"Kashfiyot va ixtirochi",topics:[]},
+{id:"sp-4",num:4,title:"Kitoblar va mualliflar",topics:[]}
+];

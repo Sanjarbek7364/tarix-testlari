@@ -66,9 +66,15 @@ const save=()=>{
 
 const app=document.getElementById("app");
 let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home";
-const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.2.2");
+const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.3.0");
 const isFreeUser=()=>Boolean(S.user&&Array.isArray(CONFIG.freeEmails)&&CONFIG.freeEmails.map(normEmail).includes(normEmail(S.user.email)));
-const isGradeOpen=g=>isFreeUser()||S.unlocked.includes(g)||CONFIG.price[g]===0;
+const specialMap=()=>typeof SPECIAL!=="undefined"&&Array.isArray(SPECIAL)?SPECIAL:[];
+const getBook=id=>BOOKS[id]||specialMap().find(x=>x.id===id)||null;
+const isSpecialId=id=>typeof id==="string"&&id.startsWith("sp-");
+const sectionLabel=id=>isSpecialId(id)?(getBook(id)?.title||"Maxsus bo‘lim"):`${id}-sinf`;
+const isSectionOpen=(id,price)=>isFreeUser()||S.unlocked.includes(id)||price===0;
+const isGradeOpen=g=>isSectionOpen(g,CONFIG.price[g]);
+const isSpecialOpen=id=>isSectionOpen(id,CONFIG.specialPrice??100);
 const LETTERS=["A","B","C","D","E","F"];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function hashPass(email,pass){
@@ -168,10 +174,13 @@ function showModal({icon=ICO.info,tone="",title,message,confirmText="Tushunarli"
 // ===== STATISTIKA HISOBLAGICHLARI =====
 function calcStats(){
   const entries=Object.entries(S.results||{}).map(([k,v])=>{
-    const [g,i]=k.split("-").map(Number);
+    const idx=k.lastIndexOf("-");
+    const rawG=idx>0?k.slice(0,idx):k;
+    const g=/^\d+$/.test(rawG)?Number(rawG):rawG;
+    const i=idx>0?Number(k.slice(idx+1)):0;
     const [r,t]=String(v).split("/").map(Number);
-    const book=BOOKS[g],topic=book&&book.topics[i];
-    return {key:k,g,i,right:r||0,total:t||(topic?topic.qs.length:30),score:v,title:topic?topic.name:`${g}-sinf · ${(i||0)+1}-mavzu`,bookTitle:book?book.title:""};
+    const book=getBook(g),topic=book&&book.topics[i];
+    return {key:k,g,i,right:r||0,total:t||(topic?topic.qs.length:30),score:v,title:topic?topic.name:`${sectionLabel(g)} · ${(i||0)+1}-mavzu`,bookTitle:book?book.title:""};
   });
   const testsTaken=Math.max(S.stats.tests||0,entries.length);
   let bestPct=null;
@@ -390,6 +399,17 @@ function bar(back){
 function home(){
   if(!S.user){auth();return}
   clearTimers();closeModal();setNav("home");
+  const specialCard=specialMap().length?`<button class="card special-card" onclick="specialSection()">
+      <div class="card-left">
+        <div class="grade-badge">${ICO.spark}</div>
+        <div class="card-body">
+          <div class="card-title">Maxsus bo‘lim</div>
+          <div class="card-meta"><span class="badge-teal"><span class="dot-teal"></span>${specialMap().length} ta bo‘lim</span><span>${isFreeUser()?"Barchasi ochiq":(CONFIG.specialPrice??100)+" tokendan"}</span></div>
+        </div>
+      </div>
+      <span class="card-action">${ICO.chevron}</span>
+    </button>`:"";
+
   const cards=[6,7,8,9,10,11].map(g=>{
     const open=isGradeOpen(g);
     const has=BOOKS[g];
@@ -411,34 +431,83 @@ function home(){
   }).join("");
 
   const summary=Object.keys(BOOKS).sort((a,b)=>a-b).map(g=>`${g}-sinf (${BOOKS[g].topics.length} ta mavzu)`).join(", ");
-  app.innerHTML=bar()+`<div class="card-list">${cards}</div>`+
+  app.innerHTML=bar()+`<div class="card-list">${specialCard}${cards}</div>`+
     `<div class="upd-box"><button id="upd-h" class="btn upd-btn" onclick="checkUpdate('upd-h','upd-h-msg')">${ICO.refresh}<span>Yangilash (${verLabel()})</span></button><div id="upd-h-msg" class="upd-msg"></div></div>`+
     `<div class="note"><span class="note-ico">${ICO.info}</span><span>Hozircha ${summary} Jahon tarixi joylangan. Qolgan mavzular keyin qoʻshiladi.</span></div>`;
 }
 
+function promptUnlock(id,label,price,onDone){
+  if(S.tokens>=price){
+    showModal({
+      icon:ICO.lock,
+      tone:"warn",
+      title:`${label}ni ochish`,
+      message:`${label}ni ${price} token evaziga ochasizmi?`,
+      cancelText:"Bekor qilish",
+      confirmText:"Ochish",
+      onConfirm:()=>{S.tokens-=price;S.unlocked.push(id);save();onDone()}
+    });
+  }else{
+    showModal({
+      icon:ICO.coin,
+      tone:"warn",
+      title:"Token yetarli emas",
+      message:`Token yetarli emas. Kerak: ${price}, sizda: ${S.tokens}`,
+      confirmText:"Tushunarli"
+    });
+  }
+}
+
+function specialSection(){
+  if(!S.user){auth();return}
+  clearTimers();closeModal();setNav("home");
+  const price=CONFIG.specialPrice??100;
+  const list=specialMap().map(sp=>{
+    const open=isSpecialOpen(sp.id);
+    const has=sp.topics&&sp.topics.length>0;
+    const cls=open?(has?"":"muted"):"lock";
+    const meta=open
+      ?(has?`<span class="badge-teal"><span class="dot-teal"></span>${sp.topics.length} ta mavzu</span>`:`<span>Savollar tez orada</span>`)
+      :`<span class="badge-price">${ICO.coin}<span>${price} token kerak</span></span>`;
+    return `<button class="card ${cls}" onclick="openSpecialItem('${esc(sp.id)}')">
+      <div class="card-left">
+        <div class="grade-badge">${sp.num}</div>
+        <div class="card-body">
+          <div class="card-title">${sp.num}. ${esc(sp.title)}</div>
+          <div class="card-meta">${meta}</div>
+        </div>
+      </div>
+      <span class="card-action">${open?ICO.chevron:ICO.lock}</span>
+    </button>`;
+  }).join("");
+  app.innerHTML=bar("home()")+
+    `<h2>Maxsus bo‘lim</h2>`+
+    `<p class="section-sub">${isFreeUser()?"Siz uchun barcha maxsus bo‘limlar ochiq":`Har bir bo‘lim ${price} token evaziga ochiladi`}</p>`+
+    `<div class="card-list">${list}</div>`;
+}
+
+function openSpecialItem(id){
+  const sp=specialMap().find(x=>x.id===id);
+  if(!sp)return;
+  if(!isSpecialOpen(id)){
+    promptUnlock(id,sp.title,CONFIG.specialPrice??100,()=>specialSection());
+    return;
+  }
+  if(!sp.topics||!sp.topics.length){
+    showModal({
+      icon:ICO.info,
+      title:sp.title,
+      message:"Bu bo‘lim savollari tez orada qo‘shiladi.",
+      confirmText:"Tushunarli"
+    });
+    return;
+  }
+  topics(id);
+}
+
 function openGrade(g){
-  const open=isGradeOpen(g);
-  if(!open){
-    const p=CONFIG.price[g];
-    if(S.tokens>=p){
-      showModal({
-        icon:ICO.lock,
-        tone:"warn",
-        title:`${g}-sinfni ochish`,
-        message:`${g}-sinfni ${p} token evaziga ochasizmi?`,
-        cancelText:"Bekor qilish",
-        confirmText:"Ochish",
-        onConfirm:()=>{S.tokens-=p;S.unlocked.push(g);save();home()}
-      });
-    }else{
-      showModal({
-        icon:ICO.coin,
-        tone:"warn",
-        title:"Token yetarli emas",
-        message:`Token yetarli emas. Kerak: ${p}, sizda: ${S.tokens}`,
-        confirmText:"Tushunarli"
-      });
-    }
+  if(!isGradeOpen(g)){
+    promptUnlock(g,`${g}-sinf`,CONFIG.price[g],()=>home());
     return;
   }
   if(!BOOKS[g]){
@@ -454,10 +523,13 @@ function openGrade(g){
 }
 
 function topics(g){
+  const book=getBook(g);
+  if(!book)return;
   clearTimers();closeModal();setNav("topics");
-  const list=BOOKS[g].topics.map((t,i)=>{
+  const backFn=isSpecialId(g)?"specialSection()":"home()";
+  const list=book.topics.map((t,i)=>{
     const r=S.results[g+"-"+i];
-    return `<button class="card" onclick="start(${g},${i})">
+    return `<button class="card" onclick="start('${esc(g)}',${i})">
       <div class="card-left">
         <div class="grade-badge">${i+1}</div>
         <div class="card-body">
@@ -472,24 +544,26 @@ function topics(g){
     </button>`;
   }).join("");
 
-  app.innerHTML=bar("home()")+
-    `<h2>${g}-sinf · ${esc(BOOKS[g].title)}</h2>`+
-    `<p class="section-sub">${BOOKS[g].topics.length} ta mavzu mavjud</p>`+
+  app.innerHTML=bar(backFn)+
+    `<h2>${isSpecialId(g)?esc(book.title):`${g}-sinf · ${esc(book.title)}`}</h2>`+
+    `<p class="section-sub">${book.topics.length} ta mavzu mavjud</p>`+
     `<div class="card-list">${list}</div>`;
 }
 
 function allTopics(){
   clearTimers();closeModal();setNav("topics");
-  const blocks=[6,7,8,9,10,11].filter(g=>BOOKS[g]&&isGradeOpen(g)).map(g=>{
-    const items=BOOKS[g].topics.map((t,i)=>{
+  const allIds=[...specialMap().filter(sp=>sp.topics&&sp.topics.length&&isSpecialOpen(sp.id)).map(sp=>sp.id),...[6,7,8,9,10,11].filter(g=>BOOKS[g]&&isGradeOpen(g))];
+  const blocks=allIds.map(g=>{
+    const book=getBook(g);
+    const items=book.topics.map((t,i)=>{
       const r=S.results[g+"-"+i];
-      return `<button class="card" onclick="start(${g},${i})">
+      return `<button class="card" onclick="start('${esc(g)}',${i})">
         <div class="card-left">
-          <div class="grade-badge">${g}</div>
+          <div class="grade-badge">${isSpecialId(g)?ICO.spark:g}</div>
           <div class="card-body">
             <div class="card-title">${esc(t.name)}</div>
             <div class="card-meta">
-              <span>${g}-sinf · ${t.qs.length} ta savol</span>
+              <span>${sectionLabel(g)} · ${t.qs.length} ta savol</span>
               ${r?`<span class="badge-best">Eng yaxshi: ${esc(r)}</span>`:""}
             </div>
           </div>
@@ -507,9 +581,9 @@ function resultsOverview(){
   const st=calcStats();
   const list=st.entries.length?st.entries.map(e=>{
     const pct=e.total>0?Math.round((e.right/e.total)*100):0;
-    return `<button class="card" onclick="start(${e.g},${e.i})">
+    return `<button class="card" onclick="start('${esc(e.g)}',${e.i})">
       <div class="card-left">
-        <div class="grade-badge">${e.g}</div>
+        <div class="grade-badge">${isSpecialId(e.g)?ICO.spark:e.g}</div>
         <div class="card-body">
           <div class="card-title">${esc(e.title)}</div>
           <div class="card-meta">
@@ -540,12 +614,12 @@ function profile(tab){
   if(profTab==="results"){
     panelHtml=st.entries.length?st.entries.map(e=>{
       const pct=e.total>0?Math.round((e.right/e.total)*100):0;
-      return `<button class="card" onclick="start(${e.g},${e.i})">
+      return `<button class="card" onclick="start('${esc(e.g)}',${e.i})">
         <div class="card-left">
-          <div class="grade-badge">${e.g}</div>
+          <div class="grade-badge">${isSpecialId(e.g)?ICO.spark:e.g}</div>
           <div class="card-body">
             <div class="card-title">${esc(e.title)}</div>
-            <div class="card-meta"><span class="badge-best">${esc(e.score)} · ${pct}%</span><span>${e.g}-sinf</span></div>
+            <div class="card-meta"><span class="badge-best">${esc(e.score)} · ${pct}%</span><span>${esc(sectionLabel(e.g))}</span></div>
           </div>
         </div>
         <span class="card-action">${ICO.chevron}</span>
@@ -694,7 +768,9 @@ function openEditProfile(){
 // ===== TEST JARAYONI =====
 let T;
 function start(g,i){
-  const qs=BOOKS[g].topics[i].qs;
+  const book=getBook(g);
+  if(!book||!book.topics[i])return;
+  const qs=book.topics[i].qs;
   T={g,i,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,locked:false,qs};
   clearTimers();closeModal();setNav("");
   timerId=setInterval(()=>{
@@ -737,7 +813,7 @@ function show(){
     </div>
     <div class="prog"><i id="prog-fill" style="width:${pct}%"></i></div>
     <div class="q-card">
-      <span class="q-eyebrow">${T.g}-sinf · ${T.n+1}-savol</span>
+      <span class="q-eyebrow">${esc(sectionLabel(T.g))} · ${T.n+1}-savol</span>
       <p class="q">${esc(q.q)}</p>
     </div>
     <div class="opts">${q.o.map((o,k)=>`<button class="opt" onclick="pick(${k},this)">
@@ -804,7 +880,7 @@ function finish(){
 
   const total=T.qs.length,unanswered=total-T.right-T.wrong,pct=Math.round((T.right/total)*100);
   const barColor=pct>=70?"var(--success)":pct>=40?"var(--primary-blue)":"var(--gold)";
-  const topicName=BOOKS[T.g]&&BOOKS[T.g].topics[T.i]?BOOKS[T.g].topics[T.i].name:"";
+  const topicName=getBook(T.g)&&getBook(T.g).topics[T.i]?getBook(T.g).topics[T.i].name:"";
 
   app.innerHTML=bar("home()")+
     `<h2>Natija</h2>
@@ -823,8 +899,8 @@ function finish(){
       </div>
     </div>
     <div class="btn-stack">
-      <button class="btn btn-primary" onclick="start(${T.g},${T.i})">Qayta ishlash</button>
-      <button class="btn btn-secondary" onclick="topics(${T.g})">Mavzular</button>
+      <button class="btn btn-primary" onclick="start('${esc(T.g)}',${T.i})">Qayta ishlash</button>
+      <button class="btn btn-secondary" onclick="topics('${esc(T.g)}')">Mavzular</button>
     </div>`;
 }
 

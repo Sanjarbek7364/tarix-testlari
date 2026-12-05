@@ -1415,3 +1415,13 @@ h2 {
   align-items: center;
   justify-content: center;
 }
+
+.card.special-card {
+  border-color: rgba(245, 185, 66, 0.55);
+  background: linear-gradient(135deg, #ffffff 0%, #fffbeb 100%);
+}
+
+.card.special-card .grade-badge {
+  background: #fef3c7;
+  color: #b45309;
+}
