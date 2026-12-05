@@ -1,5 +1,5 @@
 {
-  "version": "1.6.1",
+  "version": "1.6.2",
   "minApkCode": 1,
-  "notes": "Firebase bulut bazasi ulandi (telefonlararo chek yuborish va balans sinxronizatsiyasi)"
+  "notes": "Test va ilovadan chiqishda tasdiqlash oynasi qo'shildi"
 }

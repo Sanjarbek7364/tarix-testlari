@@ -131,8 +131,8 @@ const save=()=>{
 };
 
 const app=document.getElementById("app");
-let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home";
-const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.6.1");
+let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home",allowBrowserBack=false;
+const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.6.2");
 const isFreeUser=()=>Boolean(S.user&&Array.isArray(CONFIG.freeEmails)&&CONFIG.freeEmails.map(normEmail).includes(normEmail(S.user.email)));
 const isAdmin=()=>Boolean(S.user&&Array.isArray(CONFIG.payment?.adminEmails)&&CONFIG.payment.adminEmails.map(normEmail).includes(normEmail(S.user.email)));
 const specialMap=()=>typeof SPECIAL!=="undefined"&&Array.isArray(SPECIAL)?SPECIAL:[];
@@ -230,7 +230,7 @@ function setNav(tab){
   document.body.appendChild(nav);
 }
 
-function showModal({icon=ICO.info,tone="",title,message,confirmText="Tushunarli",cancelText="",confirmClass="btn-primary",onConfirm=null}){
+function showModal({icon=ICO.info,tone="",title,message,confirmText="Tushunarli",cancelText="",confirmClass="btn-primary",cancelClass="btn-secondary",actionsClass="",onConfirm=null,onCancel=null}){
   closeModal();
   const wrap=document.createElement("div");
   wrap.id="tarix-modal";
@@ -239,14 +239,14 @@ function showModal({icon=ICO.info,tone="",title,message,confirmText="Tushunarli"
     <div class="modal-ico ${tone}">${icon}</div>
     <h3 class="modal-title">${esc(title)}</h3>
     <p class="modal-msg">${esc(message)}</p>
-    <div class="modal-actions">
-      ${cancelText?`<button type="button" class="btn btn-secondary" data-act="cancel">${esc(cancelText)}</button>`:""}
+    <div class="modal-actions${actionsClass?" "+actionsClass:""}">
+      ${cancelText?`<button type="button" class="btn ${cancelClass}" data-act="cancel">${esc(cancelText)}</button>`:""}
       <button type="button" class="btn ${confirmClass}" data-act="ok">${esc(confirmText)}</button>
     </div>
   </div>`;
   wrap.addEventListener("click",e=>{
     const act=e.target&&e.target.closest("[data-act]")?.getAttribute("data-act");
-    if(e.target===wrap||act==="cancel"){closeModal();return}
+    if(e.target===wrap||act==="cancel"){closeModal();if(onCancel)onCancel();return}
     if(act==="ok"){closeModal();if(onConfirm)onConfirm()}
   });
   document.body.appendChild(wrap);
@@ -1429,15 +1429,46 @@ const fmt=s=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(
 
 function confirmFinish(){
   showModal({
-    icon:ICO.close,
-    tone:"danger",
-    title:"Testni tugatasizmi?",
-    message:"Testni hozir tugatsangiz, joriy natijalaringiz saqlanadi.",
-    cancelText:"Davom etish",
-    confirmText:"Tugatish",
-    confirmClass:"btn-danger",
+    icon:ICO.logout,
+    tone:"warn",
+    title:"Ilovani tark etmoqchimisiz?",
+    message:"Testni hozir tark etsangiz, hozirgacha berilgan javoblar va to‘g‘ri javoblar uchun tokenlaringiz saqlanadi.",
+    cancelText:"Yo‘q",
+    cancelClass:"btn-danger-text",
+    confirmText:"Ha, men chiqib ketmoqchiman",
+    confirmClass:"btn-secondary",
+    actionsClass:"modal-actions-exit",
     onConfirm:finish
   });
+}
+
+function confirmExitApp(){
+  showModal({
+    icon:ICO.logout,
+    tone:"warn",
+    title:"Ilovani tark etmoqchimisiz?",
+    message:"Ilovadan chiqishni tasdiqlaysizmi?",
+    cancelText:"Yo‘q",
+    cancelClass:"btn-danger-text",
+    confirmText:"Ha",
+    confirmClass:"btn-secondary",
+    onConfirm:()=>{
+      if(window.TarixNative&&typeof window.TarixNative.exitApp==="function"){window.TarixNative.exitApp();return}
+      if(window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App&&typeof window.Capacitor.Plugins.App.exitApp==="function"){
+        window.Capacitor.Plugins.App.exitApp();return;
+      }
+      allowBrowserBack=true;
+      if(history.length>1)history.back();
+    }
+  });
+}
+
+function handleBackAction(){
+  if(document.getElementById("tarix-modal")){closeModal();return true}
+  if(T&&!T.done){confirmFinish();return true}
+  if(S.user&&(navTab!=="home"||document.querySelector(".res-card"))){home();return true}
+  confirmExitApp();
+  return true;
 }
 
 function show(){
@@ -1549,5 +1580,18 @@ function finish(){
     </div>`;
 }
 
+window.__tarixHandleBack=handleBackAction;
+try{
+  if(window.history&&history.pushState){
+    if(!history.state||!history.state.tarixGuard)history.pushState({tarixGuard:1},"");
+    window.addEventListener("popstate",()=>{
+      if(allowBrowserBack){allowBrowserBack=false;return}
+      if(handleBackAction())history.pushState({tarixGuard:1},"");
+    });
+  }
+  if(window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App&&typeof window.Capacitor.Plugins.App.addListener==="function"){
+    window.Capacitor.Plugins.App.addListener("backButton",()=>{handleBackAction()});
+  }
+}catch(e){}
 window.__TARIX_READY__=true;
 S.user?home():auth();

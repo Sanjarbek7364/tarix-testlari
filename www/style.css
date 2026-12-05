@@ -359,6 +359,13 @@ h2 {
   color: #FFFFFF;
 }
 
+.btn-danger-text {
+  background: var(--bg-card);
+  color: var(--error);
+  border-color: #FECACA;
+  box-shadow: var(--shadow-sm);
+}
+
 .btn-stack {
   display: flex;
   flex-direction: column;
@@ -862,6 +869,17 @@ h2 {
   flex: 1;
   padding: 12px 14px;
   font-size: 14.5px;
+}
+
+.modal-actions.modal-actions-exit .btn[data-act="cancel"] {
+  flex: 0 0 auto;
+  min-width: 84px;
+}
+
+.modal-actions.modal-actions-exit .btn[data-act="ok"] {
+  flex: 1;
+  white-space: normal;
+  line-height: 1.25;
 }
 
 
