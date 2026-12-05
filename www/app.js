@@ -16,6 +16,8 @@ const normEmail=e=>String(e||"").trim().toLowerCase();
 const makeHandle=n=>String(n||"user").trim().toLowerCase().replace(/[^a-z0-9_]+/g,"_").replace(/^_+|_+$/g,"").slice(0,18)||"foydalanuvchi";
 const makeId=e=>{let h=2166136261;const s=normEmail(e)||"guest";for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return String(1000000+(Math.abs(h)%8999999))};
 
+const safeAvatarSrc=s=>typeof s==="string"&&/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)?s:"";
+
 function syncLocalProfile(){
   if(!S.user||!S.user.email)return;
   const key=normEmail(S.user.email);
@@ -25,6 +27,8 @@ function syncLocalProfile(){
     handle:S.user.handle,
     role:S.user.role,
     email:key,
+    avatar:safeAvatarSrc(S.user.avatar),
+    plan:isProPlus(S.user)?"pro_plus":"standard",
     passHash:S.user.passHash||(PROFILES[key]&&PROFILES[key].passHash)||"",
     joinedYear:S.user.joinedYear,
     tokens:S.tokens,
@@ -132,9 +136,16 @@ const save=()=>{
 
 const app=document.getElementById("app");
 let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home",allowBrowserBack=false;
-const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.8.1");
+const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.9.0");
 const isSingleGrade=g=>Number(g)===6;
-const isFreeUser=()=>Boolean(S.user&&Array.isArray(CONFIG.freeEmails)&&CONFIG.freeEmails.map(normEmail).includes(normEmail(S.user.email)));
+const isProPlus=uOrEmail=>{
+  const u=typeof uOrEmail==="string"?{email:uOrEmail}:(uOrEmail||S.user);
+  if(!u||!u.email)return false;
+  const em=normEmail(u.email);
+  if(Array.isArray(CONFIG.proPlusEmails)&&CONFIG.proPlusEmails.map(normEmail).includes(em))return true;
+  return u.plan==="pro_plus"||Boolean(PROFILES[em]&&PROFILES[em].plan==="pro_plus");
+};
+const isFreeUser=()=>isProPlus()||Boolean(S.user&&Array.isArray(CONFIG.freeEmails)&&CONFIG.freeEmails.map(normEmail).includes(normEmail(S.user.email)));
 const isAdmin=()=>Boolean(S.user&&Array.isArray(CONFIG.payment?.adminEmails)&&CONFIG.payment.adminEmails.map(normEmail).includes(normEmail(S.user.email)));
 const specialMap=()=>typeof SPECIAL!=="undefined"&&Array.isArray(SPECIAL)?SPECIAL:[];
 const getBook=id=>BOOKS[id]||specialMap().find(x=>x.id===id)||null;
@@ -194,6 +205,7 @@ const ICO={
   calendar:`<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`,
   trophy:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4a2 2 0 0 1-2-2V5h4M18 9h2a2 2 0 0 0 2-2V5h-4M6 4h12v6a6 6 0 0 1-12 0V4Z"/><path d="M12 16v4M8 20h8"/></svg>`,
   spark:`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3Z"/></svg>`,
+  camera:`<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>`,
   logout:`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>`,
   navHome:`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>`,
   navTopics:`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
@@ -347,8 +359,8 @@ function openGoogleSheet(){
   wrap.id="tarix-modal";
   wrap.className="modal-backdrop";
   const acctHtml=savedList.length?`<div class="acct-list">${savedList.map(p=>`<button type="button" class="acct-row" data-pick="${esc(p.email)}">
-    <span class="acct-av">${esc((p.name||"T").charAt(0).toUpperCase())}</span>
-    <span class="acct-info"><div class="acct-name">${esc(p.name)}</div><div class="acct-mail">${esc(p.email)}</div></span>
+    ${avatarHtml(p,"acct")}
+    <span class="acct-info"><div class="acct-name-row"><span class="acct-name">${esc(p.name)}</span>${isProPlus(p)?`<span class="pro-badge sm">PRO+</span>`:""}</div><div class="acct-mail">${esc(p.email)}</div></span>
     ${ICO.chevron}
   </button>`).join("")}</div><div class="auth-divider">yoki boshqa email</div>`:"";
 
@@ -417,6 +429,11 @@ async function completeSignIn(rawName,rawEmail,rawPass){
   if(!existing){
     const remote=await cloudPullProfile(email);
     if(remote&&remote.email)existing=remote;
+  }else if(!existing.avatar){
+    try{
+      const remote=await cloudPullProfile(email);
+      if(remote&&remote.avatar)existing.avatar=remote.avatar;
+    }catch(e){}
   }
   if(existing&&existing.passHash&&existing.passHash!==passHash){
     return "Parol noto‘g‘ri. Qayta urinib ko‘ring.";
@@ -435,6 +452,8 @@ async function completeSignIn(rawName,rawEmail,rawPass){
       handle:existing.handle||makeHandle(name||existing.name),
       role:existing.role||"Tarix o‘quvchisi",
       email,
+      avatar:safeAvatarSrc(existing.avatar),
+      plan:isProPlus(email)||existing.plan==="pro_plus"?"pro_plus":"standard",
       passHash:existing.passHash||passHash,
       joinedYear:existing.joinedYear||new Date().getFullYear()
     };
@@ -454,6 +473,8 @@ async function completeSignIn(rawName,rawEmail,rawPass){
       handle:makeHandle(name),
       role:"Tarix o‘quvchisi",
       email,
+      avatar:"",
+      plan:isProPlus(email)?"pro_plus":"standard",
       passHash,
       joinedYear:new Date().getFullYear()
     };
@@ -488,10 +509,21 @@ function tokPill(){
   return `<span id="tok-pill" class="tok ${S.tokens<0?"neg":""}">${ICO.coin}<span id="tok-val">${S.tokens}</span></span>`;
 }
 
+function avatarHtml(userObj,sizeCls="lg",showCam=false){
+  const u=userObj||{};
+  const pro=isProPlus(u);
+  const src=safeAvatarSrc(u.avatar);
+  const initial=esc((u.name||"T").charAt(0).toUpperCase());
+  const inner=src
+    ?`<img class="av-img" src="${src}" alt="${esc(u.name||"Profil")}">`
+    :`<span class="av-init">${initial}</span>`;
+  const cam=showCam?`<span class="av-cam" aria-hidden="true">${ICO.camera}</span>`:"";
+  return `<span class="av-shell av-${sizeCls}${pro?" pro":""}${src?" has-img":""}"><span class="av-circle">${inner}</span>${cam}</span>`;
+}
+
 // ===== ASOSIY EKRANLAR =====
 function bar(back){
-  const initial=S.user&&S.user.name?S.user.name.charAt(0).toUpperCase():"T";
-  const right=`<div class="bar-right">${!back&&S.user?`<button type="button" class="bar-avatar" onclick="profile()" title="Sahifam">${esc(initial)}</button>`:""}${tokPill()}</div>`;
+  const right=`<div class="bar-right">${!back&&S.user?`<button type="button" class="bar-av-btn" onclick="profile()" title="Sahifam">${avatarHtml(S.user,"sm")}</button>`:""}${tokPill()}</div>`;
   return `<div class="bar">${back?`<button class="back" onclick="${back}">${ICO.back}<span>Orqaga</span></button>`:"<h1>Tarix testlari</h1>"}${right}</div>`;
 }
 
@@ -1277,12 +1309,142 @@ function resultsOverview(){
 }
 
 // ===== MUTOLAA USLUBIDAGI PROFIL ("SAHIFAM") =====
-function profile(tab){
+function compressAvatar(file){
+  return new Promise((resolve,reject)=>{
+    if(!file){reject(new Error("Rasm tanlanmadi."));return}
+    if(file.type&&!String(file.type).startsWith("image/")){
+      reject(new Error("Faqat rasm faylini tanlang (JPG, PNG, WEBP)."));
+      return;
+    }
+    const reader=new FileReader();
+    reader.onerror=()=>reject(new Error("Rasm faylini o‘qib bo‘lmadi."));
+    reader.onload=()=>{
+      const img=new Image();
+      img.onerror=()=>reject(new Error("Bu rasm formatini ochib bo‘lmadi."));
+      img.onload=()=>{
+        const size=256;
+        const side=Math.min(img.width,img.height);
+        const sx=Math.max(0,Math.floor((img.width-side)/2));
+        const sy=Math.max(0,Math.floor((img.height-side)/2));
+        const c=document.createElement("canvas");
+        c.width=size;c.height=size;
+        const ctx2=c.getContext("2d");
+        ctx2.fillStyle="#FFFFFF";
+        ctx2.fillRect(0,0,size,size);
+        ctx2.drawImage(img,sx,sy,side,side,0,0,size,size);
+        let out=c.toDataURL("image/jpeg",0.80);
+        if(out.length>45000)out=c.toDataURL("image/jpeg",0.65);
+        resolve(out);
+      };
+      img.src=reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handleQuickAvatarChange(inp){
+  const f=inp&&inp.files&&inp.files[0];
+  if(!f||!S.user)return;
+  const msgEl=document.getElementById("acc-av-msg");
+  if(msgEl){msgEl.className="av-msg";msgEl.textContent="⏳ Rasm tayyorlanmoqda..."}
+  try{
+    const dataUrl=await compressAvatar(f);
+    S.user.avatar=dataUrl;
+    save();
+    profile("account","Profil rasmi yangilandi!","ok");
+  }catch(ex){
+    if(msgEl){msgEl.className="av-msg err";msgEl.textContent=ex.message||"Rasmni yuklab bo‘lmadi."}
+  }finally{
+    if(inp)inp.value="";
+  }
+}
+
+function removeAvatar(confirmFirst=true){
+  if(!S.user||!safeAvatarSrc(S.user.avatar))return;
+  const run=()=>{
+    S.user.avatar="";
+    save();
+    profile("account","Profil rasmi o‘chirildi.","ok");
+  };
+  if(!confirmFirst){run();return}
+  showModal({
+    icon:ICO.camera,
+    tone:"warn",
+    title:"Profil rasmini o‘chirish",
+    message:"Joriy profil rasmingiz o‘chirilib, o‘rniga bosh harfingiz ko‘rsatiladi.",
+    cancelText:"Bekor qilish",
+    confirmText:"O‘chirish",
+    confirmClass:"btn-danger",
+    onConfirm:run
+  });
+}
+
+function openAvatarModal(){
+  if(!S.user)return;
+  closeModal();
+  const u=S.user,curAv=safeAvatarSrc(u.avatar);
+  let pendingAv=curAv,dirty=false;
+  const wrap=document.createElement("div");
+  wrap.id="tarix-modal";
+  wrap.className="modal-backdrop";
+  wrap.innerHTML=`<div class="modal-card" role="dialog" aria-modal="true">
+    <h3 class="modal-title" style="margin-bottom:4px">Profil rasmi</h3>
+    <p class="modal-msg" style="margin-bottom:10px">Galereyadan rasm tanlang — u avtomatik aylana shaklga moslanadi</p>
+    <div id="av-mod-prev" class="av-modal-preview">${avatarHtml({...u,avatar:pendingAv},"xl")}</div>
+    <label class="rcpt-drop" for="av-mod-file">
+      <span id="av-mod-lbl">📷 Galereyadan rasm tanlash</span>
+      <span style="font-size:12px;color:var(--text-secondary);font-weight:500">JPG, PNG yoki WEBP rasm</span>
+      <input id="av-mod-file" type="file" accept="image/*" style="display:none">
+    </label>
+    <div id="av-mod-err" class="field-err" style="text-align:center;margin-top:8px"></div>
+    <div class="modal-actions" style="margin-top:12px">
+      <button type="button" class="btn btn-secondary" data-act="cancel">Bekor qilish</button>
+      <button type="button" class="btn btn-primary" id="av-mod-save" disabled>Saqlash</button>
+    </div>
+    ${curAv?`<button type="button" class="btn btn-danger-text" id="av-mod-del" style="margin-top:8px;padding:10px 14px;font-size:14px">Rasmni o‘chirish</button>`:""}
+  </div>`;
+
+  wrap.addEventListener("click",e=>{
+    const act=e.target&&e.target.closest("[data-act]")?.getAttribute("data-act");
+    if(e.target===wrap||act==="cancel"){closeModal();return}
+    if(e.target&&e.target.id==="av-mod-save"){
+      if(!dirty)return;
+      S.user.avatar=pendingAv;
+      save();closeModal();profile();
+      return;
+    }
+    if(e.target&&e.target.id==="av-mod-del"){
+      S.user.avatar="";
+      save();closeModal();profile();
+    }
+  });
+  document.body.appendChild(wrap);
+
+  const fileInp=document.getElementById("av-mod-file");
+  if(fileInp)fileInp.addEventListener("change",async ev=>{
+    const f=ev.target.files&&ev.target.files[0];
+    const err=document.getElementById("av-mod-err"),lbl=document.getElementById("av-mod-lbl"),prev=document.getElementById("av-mod-prev"),saveBtn=document.getElementById("av-mod-save");
+    if(!f)return;
+    if(err)err.textContent="";
+    if(lbl)lbl.textContent="⏳ Rasm tayyorlanmoqda...";
+    try{
+      pendingAv=await compressAvatar(f);
+      dirty=true;
+      if(prev)prev.innerHTML=avatarHtml({...u,avatar:pendingAv},"xl");
+      if(lbl)lbl.textContent="✅ "+f.name;
+      if(saveBtn)saveBtn.disabled=false;
+    }catch(ex){
+      if(err)err.textContent=ex.message||"Rasmni yuklab bo‘lmadi.";
+      if(lbl)lbl.textContent="📷 Galereyadan rasm tanlash";
+    }
+  });
+}
+
+function profile(tab,notice="",noticeTone="ok"){
   if(!S.user){auth();return}
   if(tab)profTab=tab;
   clearTimers();closeModal();setNav("profile");
-  const u=S.user,st=calcStats();
-  const initial=(u.name||"T").charAt(0).toUpperCase();
+  const u=S.user,st=calcStats(),isPro=isProPlus(u),hasAv=Boolean(safeAvatarSrc(u.avatar));
   const unlockedCount=[6,7,8,9,10,11].filter(g=>isGradeOpen(g)).length;
   const totalTopics=[6,7,8,9,10,11].reduce((a,g)=>a+getGradeSubjects(g).total,0);
 
@@ -1333,9 +1495,24 @@ function profile(tab){
     </div>`).join("");
   }else{
     const hasCloud=Boolean(CONFIG.firebase&&CONFIG.firebase.projectId&&CONFIG.firebase.apiKey);
-    panelHtml=`<div class="card" style="display:block;cursor:default">
+    panelHtml=`<div class="av-card">
+        <div class="av-card-top">
+          ${avatarHtml(u,"md")}
+          <div class="av-card-info">
+            <div class="card-title">Profil rasmi</div>
+            <div class="av-card-sub">${hasAv?"Rasm profilingiz va yuqori panelda ko‘rinadi":"Galereyadan JPG yoki PNG rasm tanlang"}</div>
+          </div>
+        </div>
+        <div class="av-card-actions">
+          <label class="av-pick-label" for="acc-av-file">${ICO.camera}<span>${hasAv?"Rasmni almashtirish":"Rasm yuklash"}</span><input id="acc-av-file" type="file" accept="image/*" onchange="handleQuickAvatarChange(this)"></label>
+          ${hasAv?`<button type="button" class="av-del-btn" onclick="removeAvatar(true)">O‘chirish</button>`:""}
+        </div>
+        <div id="acc-av-msg" class="av-msg${notice?" "+noticeTone:""}">${esc(notice)}</div>
+      </div>
+      <div class="card" style="display:block;cursor:default">
         <div class="card-title">Google hisob va zaxira</div>
         <div class="card-meta" style="margin-top:6px">${ICO.google}<span>${esc(u.email)}</span></div>
+        ${isPro?`<div class="card-meta" style="margin-top:6px"><span class="pro-badge sm">✦ PRO PLUS</span><span>Yaltiroq xalqa · Barcha sinflar ochiq</span></div>`:""}
         <div class="card-meta" style="margin-top:6px">${hasCloud?`<span class="badge-best">Bulut sinxronizatsiyasi yoqilgan</span>`:`<span>Qurilmada saqlangan · Bulut (Firebase) keyin ulanadi</span>`}</div>
       </div>
       <button id="upd-p" class="btn upd-btn" onclick="checkUpdate('upd-p','upd-p-msg')">${ICO.refresh}<span>Yangilash (${verLabel()})</span></button>
@@ -1344,19 +1521,23 @@ function profile(tab){
   }
 
   app.innerHTML=`
-    <div class="prof-hero">
-      <div class="prof-cover">
+    <div class="prof-hero${isPro?" pro":""}">
+      <div class="prof-cover${isPro?" pro":""}">
+        ${isPro?`<span class="pro-cover-pill">${ICO.spark}<span>PRO PLUS</span></span>`:""}
         <button type="button" class="prof-cover-btn" onclick="profile('account')" title="Hisob sozlamalari">${ICO.menu}</button>
       </div>
       <div class="prof-body">
         <div class="prof-top-row">
-          <div class="prof-avatar">${esc(initial)}</div>
+          <button type="button" class="prof-av-btn" onclick="openAvatarModal()" title="Profil rasmini yuklash">${avatarHtml(u,"lg",true)}</button>
           <div class="prof-actions">
             <button type="button" class="prof-edit-btn" onclick="openEditProfile()">Profilni tahrirlash</button>
             <button type="button" class="prof-icon-btn" onclick="signOut()" title="Chiqish">${ICO.logout}</button>
           </div>
         </div>
-        <h1 class="prof-name">${esc(u.name)}</h1>
+        <div class="prof-name-row">
+          <h1 class="prof-name">${esc(u.name)}</h1>
+          ${isPro?`<span class="pro-badge">✦ PRO+</span>`:""}
+        </div>
         <div class="prof-id">ID: ${esc(u.id)} &nbsp;|&nbsp; @${esc(u.handle)}</div>
         <div class="prof-meta-row">
           <span class="prof-meta-item">${ICO.cap}<span>${esc(u.role||"Tarix o‘quvchisi")}</span></span>
@@ -1412,10 +1593,21 @@ function openEditProfile(){
   if(!S.user)return;
   closeModal();
   const u=S.user,wrap=document.createElement("div");
+  let pendingAv=safeAvatarSrc(u.avatar);
   wrap.id="tarix-modal";
   wrap.className="modal-backdrop";
   wrap.innerHTML=`<div class="modal-card left" role="dialog" aria-modal="true">
     <h3 class="modal-title" style="margin-bottom:14px">Profilni tahrirlash</h3>
+    <div class="ed-av-row">
+      <div id="ed-av-prev">${avatarHtml({...u,avatar:pendingAv},"md")}</div>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:13.5px;font-weight:700;color:var(--primary-dark)">Profil rasmi</div>
+        <div class="ed-av-acts">
+          <label class="ed-av-pick" for="ed-av-file">${ICO.camera}<span>Rasm tanlash</span><input id="ed-av-file" type="file" accept="image/*"></label>
+          <button type="button" class="ed-av-pick" id="ed-av-del" style="color:var(--error);${pendingAv?"":"display:none"}">O‘chirish</button>
+        </div>
+      </div>
+    </div>
     <div class="field"><label class="field-label" for="ed-name">Ism</label><input id="ed-name" class="field-input" type="text" maxlength="32" value="${esc(u.name)}"></div>
     <div class="field"><label class="field-label" for="ed-handle">Taxallus (@)</label><input id="ed-handle" class="field-input" type="text" maxlength="20" value="${esc(u.handle)}"></div>
     <div class="field"><label class="field-label" for="ed-role">Yo‘nalish</label><input id="ed-role" class="field-input" type="text" maxlength="32" value="${esc(u.role||"Tarix o‘quvchisi")}"></div>
@@ -1428,16 +1620,39 @@ function openEditProfile(){
   wrap.addEventListener("click",e=>{
     const act=e.target&&e.target.closest("[data-act]")?.getAttribute("data-act");
     if(e.target===wrap||act==="cancel"){closeModal();return}
+    if(e.target&&e.target.id==="ed-av-del"){
+      pendingAv="";
+      const prev=document.getElementById("ed-av-prev"),del=document.getElementById("ed-av-del");
+      if(prev)prev.innerHTML=avatarHtml({...u,avatar:""},"md");
+      if(del)del.style.display="none";
+      return;
+    }
     if(e.target&&e.target.id==="ed-save"){
       const nm=(document.getElementById("ed-name")?.value||"").trim();
       const hd=makeHandle(document.getElementById("ed-handle")?.value||nm);
       const rl=(document.getElementById("ed-role")?.value||"").trim()||"Tarix o‘quvchisi";
       if(!nm){const er=document.getElementById("ed-err");if(er)er.textContent="Ism bo‘sh bo‘lishi mumkin emas";return}
-      S.user.name=nm;S.user.handle=hd;S.user.role=rl;
+      S.user.name=nm;S.user.handle=hd;S.user.role=rl;S.user.avatar=pendingAv;
       save();closeModal();profile();
     }
   });
   document.body.appendChild(wrap);
+  const avInp=document.getElementById("ed-av-file");
+  if(avInp)avInp.addEventListener("change",async ev=>{
+    const f=ev.target.files&&ev.target.files[0];
+    const er=document.getElementById("ed-err"),prev=document.getElementById("ed-av-prev"),del=document.getElementById("ed-av-del");
+    if(!f)return;
+    if(er)er.textContent="";
+    try{
+      pendingAv=await compressAvatar(f);
+      if(prev)prev.innerHTML=avatarHtml({...u,avatar:pendingAv},"md");
+      if(del)del.style.display="inline-flex";
+    }catch(ex){
+      if(er)er.textContent=ex.message||"Rasmni yuklab bo‘lmadi.";
+    }finally{
+      ev.target.value="";
+    }
+  });
 }
 
 // ===== TEST JARAYONI =====

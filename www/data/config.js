@@ -4,6 +4,7 @@ const CONFIG={startTokens:10,rightTokens:3,wrongTokens:1,minutes:25,
  price:{6:0,7:150,8:300,9:500,10:800,11:1000},
  specialPrice:100,
  freeEmails:["dxabibilloyev@gmail.com"],
+ proPlusEmails:["dxabibilloyev@gmail.com"],
  // Token paketlari (Jamg'arma sahifasi)
  packs:[
   {tokens:50,sum:5000,label:"Boshlang‘ich paket",badge:""},
