@@ -66,7 +66,7 @@ const save=()=>{
 
 const app=document.getElementById("app");
 let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home";
-const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.4.0");
+const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.5.1");
 const isFreeUser=()=>Boolean(S.user&&Array.isArray(CONFIG.freeEmails)&&CONFIG.freeEmails.map(normEmail).includes(normEmail(S.user.email)));
 const specialMap=()=>typeof SPECIAL!=="undefined"&&Array.isArray(SPECIAL)?SPECIAL:[];
 const getBook=id=>BOOKS[id]||specialMap().find(x=>x.id===id)||null;
@@ -257,7 +257,7 @@ function auth(prefillName=""){
       <div id="auth-err" class="field-err"></div>
     </div>
     <button type="button" class="btn-google" onclick="openGoogleSheet()">${ICO.google}<span>Continue with Google</span></button>
-    <div class="auth-hint">Avvalgi ism va Google emailingizni kiritsangiz, saqlangan profilingiz va tokenlaringiz tiklanadi.</div>
+    <div class="auth-hint">Yangi foydalanuvchiga boshlang‘ich <b>+${CONFIG.startTokens??10} token</b> beriladi. Avvalgi ism va Google emailingizni kiritsangiz, saqlangan profilingiz tiklanadi.</div>
     <button id="upd-w" class="upd-link" onclick="checkUpdate('upd-w','upd-w-msg')">${ICO.refresh}<span>Yangilash (${verLabel()})</span></button>
     <div id="upd-w-msg" class="upd-msg"></div>
   </div></div>`;
@@ -370,7 +370,8 @@ async function completeSignIn(rawName,rawEmail,rawPass){
       joinedYear:existing.joinedYear||new Date().getFullYear()
     };
   }else{
-    const guestTokens=hasLegacyGuest?S.tokens:0;
+    const startTok=CONFIG.startTokens??10;
+    const guestTokens=hasLegacyGuest?Math.max(S.tokens,startTok):startTok;
     const guestUnlocked=hasLegacyGuest?S.unlocked:[6];
     const guestResults=hasLegacyGuest?S.results:{};
     const guestStats=hasLegacyGuest?S.stats:{tests:0,right:0,answered:0};

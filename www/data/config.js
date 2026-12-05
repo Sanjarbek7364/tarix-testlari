@@ -1,5 +1,5 @@
 // ===== SOZLAMALAR (bir joydan o'zgartiriladi) =====
-const CONFIG={rightTokens:3,wrongTokens:1,minutes:25,
+const CONFIG={startTokens:10,rightTokens:3,wrongTokens:1,minutes:25,
  // sinf: narx (token). Faqat 6-sinf bepul.
  price:{6:0,7:150,8:300,9:500,10:800,11:1000},
  specialPrice:100,
