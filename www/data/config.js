@@ -16,5 +16,5 @@ const CONFIG={startTokens:10,rightTokens:3,wrongTokens:1,minutes:25,
   holder:"Sanjarbek Xabibilloyev",
   adminEmails:["dxabibilloyev@gmail.com"]
  },
- // Firebase ulanishi keyin to'ldiriladi (apiKey, projectId)
- firebase:null};
+ // Firebase ulanishi
+ firebase:{apiKey:"AIzaSyBj4ueSn5Gp_uOGxZSM-BAaj4iCj2RTYBI",projectId:"tarix-testlari"}};

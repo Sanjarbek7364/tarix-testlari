@@ -1,5 +1,5 @@
 {
-  "version": "1.6.0",
+  "version": "1.6.1",
   "minApkCode": 1,
-  "notes": "Karta orqali to'lov (9860 1606 4264 6758), chek yuborish va admin tasdiqlash tizimi qo'shildi"
+  "notes": "Firebase bulut bazasi ulandi (telefonlararo chek yuborish va balans sinxronizatsiyasi)"
 }

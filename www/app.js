@@ -132,7 +132,7 @@ const save=()=>{
 
 const app=document.getElementById("app");
 let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home";
-const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.6.0");
+const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.6.1");
 const isFreeUser=()=>Boolean(S.user&&Array.isArray(CONFIG.freeEmails)&&CONFIG.freeEmails.map(normEmail).includes(normEmail(S.user.email)));
 const isAdmin=()=>Boolean(S.user&&Array.isArray(CONFIG.payment?.adminEmails)&&CONFIG.payment.adminEmails.map(normEmail).includes(normEmail(S.user.email)));
 const specialMap=()=>typeof SPECIAL!=="undefined"&&Array.isArray(SPECIAL)?SPECIAL:[];
