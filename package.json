@@ -1,0 +1,18 @@
+{
+  "name": "tarix-testlari",
+  "version": "1.0.0",
+  "description": "Papka tuzilishi: `www/` – tayyor veb-ilova (offline ishlaydi, PWA). - `www/data/books.js` – barcha savollar (yangi mavzu shu yerga qo'shiladi) - `www/data/config.js` – token narxlari, taymer (25 daq.), to'g'ri/xato tokenlar",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/cli": "^9.1.0",
+    "@capacitor/core": "^9.1.0"
+  }
+}

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Tarix testlari</string>
+    <string name="title_activity_main">Tarix testlari</string>
+    <string name="package_name">uz.tarix.test</string>
+    <string name="custom_url_scheme">uz.tarix.test</string>
+</resources>
