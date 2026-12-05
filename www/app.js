@@ -24,6 +24,7 @@ function syncLocalProfile(){
     handle:S.user.handle,
     role:S.user.role,
     email:key,
+    passHash:S.user.passHash||(PROFILES[key]&&PROFILES[key].passHash)||"",
     joinedYear:S.user.joinedYear,
     tokens:S.tokens,
     unlocked:[...S.unlocked],
@@ -65,9 +66,27 @@ const save=()=>{
 
 const app=document.getElementById("app");
 let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home";
-const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.2.0");
+const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.2.2");
+const isFreeUser=()=>Boolean(S.user&&Array.isArray(CONFIG.freeEmails)&&CONFIG.freeEmails.map(normEmail).includes(normEmail(S.user.email)));
+const isGradeOpen=g=>isFreeUser()||S.unlocked.includes(g)||CONFIG.price[g]===0;
 const LETTERS=["A","B","C","D","E","F"];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function hashPass(email,pass){
+  const raw=normEmail(email)+":"+String(pass||"");
+  if(window.crypto&&crypto.subtle&&window.TextEncoder){
+    try{
+      const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw));
+      return "s:"+Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,"0")).join("");
+    }catch(e){}
+  }
+  let h1=0x811c9dc5,h2=0x9e3779b9;
+  for(let i=0;i<raw.length;i++){
+    const c=raw.charCodeAt(i);
+    h1=Math.imul(h1^c,0x01000193);
+    h2=Math.imul(h2^c,0x85ebca6b);
+  }
+  return "f:"+(h1>>>0).toString(16)+"_"+(h2>>>0).toString(16);
+}
 
 // ===== IKONKALAR (SVG) =====
 const ICO={
@@ -232,13 +251,17 @@ function openGoogleSheet(){
   </button>`).join("")}</div><div class="auth-divider">yoki boshqa email</div>`:"";
 
   wrap.innerHTML=`<div class="modal-card left" role="dialog" aria-modal="true">
-    <div class="modal-g-head">${ICO.google}<h3 class="modal-title">Google hisob</h3></div>
-    <p class="modal-msg">${enteredName?`${esc(enteredName)} — profilni saqlash va tiklash uchun Google emailingizni kiriting`:"Saqlangan hisobni tanlang yoki yangi Google email kiriting"}</p>
+    <div class="modal-g-head">${ICO.google}<h3 class="modal-title">Hisobga kirish</h3></div>
+    <p class="modal-msg">${enteredName?`${esc(enteredName)} — profilni saqlash va tiklash uchun e-mail va parolingizni kiriting`:"Saqlangan hisobni tanlang yoki e-mail va parol kiriting"}</p>
     ${acctHtml}
-    ${!enteredName?`<div class="field"><label class="field-label" for="g-name">Ism yoki taxallus</label><input id="g-name" class="field-input" type="text" maxlength="32" placeholder="Ismingizni kiriting"></div>`:""}
+    ${!enteredName?`<div class="field"><label class="field-label" for="g-name">Username / Ism</label><input id="g-name" class="field-input" type="text" maxlength="32" placeholder="Ismingizni kiriting"></div>`:""}
     <div class="field">
-      <label class="field-label" for="g-email">Google email</label>
+      <label class="field-label" for="g-email">E-mail</label>
       <input id="g-email" class="field-input" type="email" inputmode="email" autocomplete="email" placeholder="example@gmail.com">
+    </div>
+    <div class="field">
+      <label class="field-label" for="g-pass">Parol</label>
+      <input id="g-pass" class="field-input" type="password" autocomplete="current-password" placeholder="Kamida 4 ta belgi">
       <div id="g-err" class="field-err"></div>
     </div>
     <div class="modal-actions">
@@ -252,7 +275,11 @@ function openGoogleSheet(){
     if(pickBtn){
       const mail=pickBtn.getAttribute("data-pick");
       const p=PROFILES[normEmail(mail)];
-      await completeSignIn(enteredName||(p&&p.name)||"Foydalanuvchi",mail);
+      const gNameInp=document.getElementById("g-name"),gMailInp=document.getElementById("g-email"),gPassInp=document.getElementById("g-pass"),gErr=document.getElementById("g-err");
+      if(gNameInp&&p&&p.name)gNameInp.value=p.name;
+      if(gMailInp)gMailInp.value=mail;
+      if(gErr)gErr.textContent=p&&!p.passHash?"Hisobingiz uchun yangi parol o‘ylab toping (kamida 4 ta belgi)":"";
+      if(gPassInp)gPassInp.focus();
       return;
     }
     const act=e.target&&e.target.closest("[data-act]")?.getAttribute("data-act");
@@ -261,12 +288,18 @@ function openGoogleSheet(){
       const gNameInp=document.getElementById("g-name");
       const nameVal=enteredName||(gNameInp?gNameInp.value.trim():"");
       const mailVal=(document.getElementById("g-email")?.value||"").trim();
+      const passVal=document.getElementById("g-pass")?.value||"";
       const gErr=document.getElementById("g-err");
       if(!nameVal){if(gErr)gErr.textContent="Ism yoki taxallusingizni kiriting";return}
-      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mailVal)){if(gErr)gErr.textContent="To‘g‘ri Google email manzilini kiriting";return}
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mailVal)){if(gErr)gErr.textContent="To‘g‘ri e-mail manzilini kiriting";return}
+      if(passVal.length<4){if(gErr)gErr.textContent="Parol kamida 4 ta belgidan iborat bo‘lishi kerak";return}
       const btn=document.getElementById("g-submit");
       if(btn){btn.disabled=true;btn.textContent="Yuklanmoqda..."}
-      await completeSignIn(nameVal,mailVal);
+      const errMsg=await completeSignIn(nameVal,mailVal,passVal);
+      if(errMsg){
+        if(gErr)gErr.textContent=errMsg;
+        if(btn){btn.disabled=false;btn.textContent="Kirish"}
+      }
     }
   });
   document.body.appendChild(wrap);
@@ -274,13 +307,17 @@ function openGoogleSheet(){
   if(mailFocus&&enteredName)setTimeout(()=>mailFocus.focus(),40);
 }
 
-async function completeSignIn(rawName,rawEmail){
+async function completeSignIn(rawName,rawEmail,rawPass){
   const name=String(rawName||"").trim();
   const email=normEmail(rawEmail);
+  const passHash=await hashPass(email,rawPass);
   let existing=PROFILES[email]||null;
   if(!existing){
     const remote=await cloudPullProfile(email);
     if(remote&&remote.email)existing=remote;
+  }
+  if(existing&&existing.passHash&&existing.passHash!==passHash){
+    return "Parol noto‘g‘ri. Qayta urinib ko‘ring.";
   }
   const hasLegacyGuest=!Object.keys(PROFILES).length&&(S.tokens>0||Object.keys(S.results).length>0);
 
@@ -295,6 +332,7 @@ async function completeSignIn(rawName,rawEmail){
       handle:existing.handle||makeHandle(name||existing.name),
       role:existing.role||"Tarix o‘quvchisi",
       email,
+      passHash:existing.passHash||passHash,
       joinedYear:existing.joinedYear||new Date().getFullYear()
     };
   }else{
@@ -312,6 +350,7 @@ async function completeSignIn(rawName,rawEmail){
       handle:makeHandle(name),
       role:"Tarix o‘quvchisi",
       email,
+      passHash,
       joinedYear:new Date().getFullYear()
     };
   }
@@ -319,6 +358,7 @@ async function completeSignIn(rawName,rawEmail){
   closeModal();
   save();
   home();
+  return null;
 }
 
 function signOut(){
@@ -351,7 +391,7 @@ function home(){
   if(!S.user){auth();return}
   clearTimers();closeModal();setNav("home");
   const cards=[6,7,8,9,10,11].map(g=>{
-    const open=S.unlocked.includes(g)||CONFIG.price[g]===0;
+    const open=isGradeOpen(g);
     const has=BOOKS[g];
     const cls=open?(has?"":"muted"):"lock";
     const meta=open
@@ -370,13 +410,14 @@ function home(){
     </button>`;
   }).join("");
 
+  const summary=Object.keys(BOOKS).sort((a,b)=>a-b).map(g=>`${g}-sinf (${BOOKS[g].topics.length} ta mavzu)`).join(", ");
   app.innerHTML=bar()+`<div class="card-list">${cards}</div>`+
     `<div class="upd-box"><button id="upd-h" class="btn upd-btn" onclick="checkUpdate('upd-h','upd-h-msg')">${ICO.refresh}<span>Yangilash (${verLabel()})</span></button><div id="upd-h-msg" class="upd-msg"></div></div>`+
-    `<div class="note"><span class="note-ico">${ICO.info}</span><span>Hozircha 7-sinf (2 ta mavzu) va 9-sinf (1 ta mavzu) Jahon tarixi, har mavzuda 30 tadan savol joylangan. Qolgan mavzular keyin qoʻshiladi.</span></div>`;
+    `<div class="note"><span class="note-ico">${ICO.info}</span><span>Hozircha ${summary} Jahon tarixi joylangan. Qolgan mavzular keyin qoʻshiladi.</span></div>`;
 }
 
 function openGrade(g){
-  const open=S.unlocked.includes(g)||CONFIG.price[g]===0;
+  const open=isGradeOpen(g);
   if(!open){
     const p=CONFIG.price[g];
     if(S.tokens>=p){
@@ -439,7 +480,7 @@ function topics(g){
 
 function allTopics(){
   clearTimers();closeModal();setNav("topics");
-  const blocks=[6,7,8,9,10,11].filter(g=>BOOKS[g]&&(S.unlocked.includes(g)||CONFIG.price[g]===0)).map(g=>{
+  const blocks=[6,7,8,9,10,11].filter(g=>BOOKS[g]&&isGradeOpen(g)).map(g=>{
     const items=BOOKS[g].topics.map((t,i)=>{
       const r=S.results[g+"-"+i];
       return `<button class="card" onclick="start(${g},${i})">
@@ -492,7 +533,7 @@ function profile(tab){
   clearTimers();closeModal();setNav("profile");
   const u=S.user,st=calcStats();
   const initial=(u.name||"T").charAt(0).toUpperCase();
-  const unlockedCount=[6,7,8,9,10,11].filter(g=>S.unlocked.includes(g)||CONFIG.price[g]===0).length;
+  const unlockedCount=[6,7,8,9,10,11].filter(g=>isGradeOpen(g)).length;
   const totalTopics=[6,7,8,9,10,11].reduce((a,g)=>a+(BOOKS[g]?BOOKS[g].topics.length:0),0);
 
   let panelHtml="";
@@ -513,7 +554,7 @@ function profile(tab){
     :`<div class="empty-box">Hali birorta test yakunlanmagan. Ilk natijangizni qayd eting!<button class="btn btn-primary" onclick="home()">Test ishlash</button></div>`;
   }else if(profTab==="grades"){
     panelHtml=[6,7,8,9,10,11].map(g=>{
-      const open=S.unlocked.includes(g)||CONFIG.price[g]===0;
+      const open=isGradeOpen(g);
       const has=BOOKS[g];
       return `<button class="card ${open?"":"lock"}" onclick="openGrade(${g})">
         <div class="card-left">
