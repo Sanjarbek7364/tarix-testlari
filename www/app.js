@@ -132,7 +132,7 @@ const save=()=>{
 
 const app=document.getElementById("app");
 let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home",allowBrowserBack=false;
-const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.7.0");
+const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.8.0");
 const isFreeUser=()=>Boolean(S.user&&Array.isArray(CONFIG.freeEmails)&&CONFIG.freeEmails.map(normEmail).includes(normEmail(S.user.email)));
 const isAdmin=()=>Boolean(S.user&&Array.isArray(CONFIG.payment?.adminEmails)&&CONFIG.payment.adminEmails.map(normEmail).includes(normEmail(S.user.email)));
 const specialMap=()=>typeof SPECIAL!=="undefined"&&Array.isArray(SPECIAL)?SPECIAL:[];
@@ -1235,7 +1235,7 @@ function profile(tab){
   const u=S.user,st=calcStats();
   const initial=(u.name||"T").charAt(0).toUpperCase();
   const unlockedCount=[6,7,8,9,10,11].filter(g=>isGradeOpen(g)).length;
-  const totalTopics=[6,7,8,9,10,11].reduce((a,g)=>a+(BOOKS[g]?BOOKS[g].topics.length:0),0);
+  const totalTopics=[6,7,8,9,10,11].reduce((a,g)=>a+getGradeSubjects(g).total,0);
 
   let panelHtml="";
   if(profTab==="results"){

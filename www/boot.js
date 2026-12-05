@@ -154,10 +154,10 @@
 
       notify("Yangi versiya (v" + remote.version + ") yuklanmoqda...");
       const [style, config, books, app] = await Promise.all([
-        fetchText(OTA_BASE + "/style.css" + bust, 20000),
-        fetchText(OTA_BASE + "/data/config.js" + bust, 20000),
-        fetchText(OTA_BASE + "/data/books.js" + bust, 25000),
-        fetchText(OTA_BASE + "/app.js" + bust, 20000)
+        fetchText(OTA_BASE + "/style.css" + bust, 25000),
+        fetchText(OTA_BASE + "/data/config.js" + bust, 25000),
+        fetchText(OTA_BASE + "/data/books.js" + bust, 60000),
+        fetchText(OTA_BASE + "/app.js" + bust, 25000)
       ]);
 
       if (!style || !style.trim() || style.trim().startsWith("<")) {
@@ -182,7 +182,7 @@
   };
 
   (async function startBoot() {
-    let bundled = { version: "1.5.1", notes: "" };
+    let bundled = { version: "1.8.0", notes: "" };
     try {
       const r = await fetch("version.json", { cache: "no-store" });
       if (r.ok) bundled = await r.json();
