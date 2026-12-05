@@ -11,6 +11,8 @@ g.gain.setValueAtTime(.2,t+d);g.gain.exponentialRampToValueAtTime(.001,t+d+.25);
 if(navigator.vibrate)navigator.vibrate(ok?60:[120,60,120]);}
 // ===== EKRANLAR =====
 function bar(back){return `<div class="bar">${back?`<button class="back" onclick="${back}">← Orqaga</button>`:"<h1>Tarix testlari</h1>"}<span class="tok">🪙 ${S.tokens}</span></div>`}
+function welcome(){clearInterval(timerId);clearTimeout(nextId);
+app.innerHTML=`<div class="welcome"><div class="welcome-card"><div class="welcome-ico">🔥</div><h1 class="welcome-title">Assalomu alaykum Dilyorbek xush kelibsz😘</h1><button class="btn welcome-btn" onclick="home()">qani kettik!!</button></div></div>`}
 function home(){clearInterval(timerId);clearTimeout(nextId);
 app.innerHTML=bar()+[6,7,8,9,10,11].map(g=>{const open=S.unlocked.includes(g)||CONFIG.price[g]===0;const has=BOOKS[g];
 return `<button class="card ${open?"":"lock"}" onclick="openGrade(${g})"><span>${g}-sinf${has?" · "+BOOKS[g].title:""}<small>${open?(has?BOOKS[g].topics.length+" ta mavzu":"Savollar tez orada"):"🔒 "+CONFIG.price[g]+" token kerak"}</small></span><span>›</span></button>`}).join("")+
@@ -35,4 +37,4 @@ function finish(){if(T.done)return;T.done=true;clearInterval(timerId);clearTimeo
 const best=parseInt(S.results[key]);if(!(best>=T.right)){S.results[key]=sc}save();
 app.innerHTML=bar("home()")+`<h2>Natija</h2><div class="card" style="display:block">To‘g‘ri: <b>${T.right}</b><br>Noto‘g‘ri: <b>${T.wrong}</b><br>Javobsiz: <b>${T.qs.length-T.right-T.wrong}</b><br>Tokenlar: <b>${delta>=0?"+"+delta:delta}</b></div>
 <button class="btn" onclick="start(${T.g},${T.i})">Qayta ishlash</button><button class="btn" onclick="topics(${T.g})">Mavzular</button>`}
-home();
+welcome();
