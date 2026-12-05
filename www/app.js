@@ -1,17 +1,79 @@
-// ===== HOLAT =====
-let S;try{S=JSON.parse(localStorage.getItem("tarix"))}catch(e){}
-S=S||{tokens:0,unlocked:[6],results:{}};
-const save=()=>{try{localStorage.setItem("tarix",JSON.stringify(S))}catch(e){}};
+// ===== HOLAT VA PROFILLAR =====
+const STORE_KEY="tarix",PROFILES_KEY="tarix_profiles";
+const defaultState=()=>({tokens:0,unlocked:[6],results:{},stats:{tests:0,right:0,answered:0},user:null});
+let S;try{S=JSON.parse(localStorage.getItem(STORE_KEY))}catch(e){}
+S=Object.assign(defaultState(),S||{});
+S.unlocked=Array.isArray(S.unlocked)?S.unlocked:[6];
+S.results=S.results&&typeof S.results==="object"?S.results:{};
+S.stats=Object.assign({tests:0,right:0,answered:0},S.stats||{});
+
+let PROFILES={};
+try{PROFILES=JSON.parse(localStorage.getItem(PROFILES_KEY))||{}}catch(e){PROFILES={}}
+if(!PROFILES||typeof PROFILES!=="object"||Array.isArray(PROFILES))PROFILES={};
+
+const normEmail=e=>String(e||"").trim().toLowerCase();
+const makeHandle=n=>String(n||"user").trim().toLowerCase().replace(/[^a-z0-9_]+/g,"_").replace(/^_+|_+$/g,"").slice(0,18)||"foydalanuvchi";
+const makeId=e=>{let h=2166136261;const s=normEmail(e)||"guest";for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return String(1000000+(Math.abs(h)%8999999))};
+
+function syncLocalProfile(){
+  if(!S.user||!S.user.email)return;
+  const key=normEmail(S.user.email);
+  PROFILES[key]={
+    id:S.user.id,
+    name:S.user.name,
+    handle:S.user.handle,
+    role:S.user.role,
+    email:key,
+    joinedYear:S.user.joinedYear,
+    tokens:S.tokens,
+    unlocked:[...S.unlocked],
+    results:{...S.results},
+    stats:{...S.stats},
+    updatedAt:Date.now()
+  };
+  try{localStorage.setItem(PROFILES_KEY,JSON.stringify(PROFILES))}catch(e){}
+}
+
+async function cloudPushProfile(){
+  const fb=CONFIG.firebase;
+  if(!fb||!fb.projectId||!fb.apiKey||!S.user||!S.user.email)return;
+  const key=normEmail(S.user.email);
+  const docUrl=`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(fb.projectId)}/databases/(default)/documents/profiles/${encodeURIComponent(key)}?key=${encodeURIComponent(fb.apiKey)}`;
+  const payload={fields:{json:{stringValue:JSON.stringify(PROFILES[key])}}};
+  try{await fetch(docUrl,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)})}catch(e){}
+}
+
+async function cloudPullProfile(email){
+  const fb=CONFIG.firebase;
+  if(!fb||!fb.projectId||!fb.apiKey)return null;
+  const key=normEmail(email);
+  const docUrl=`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(fb.projectId)}/databases/(default)/documents/profiles/${encodeURIComponent(key)}?key=${encodeURIComponent(fb.apiKey)}`;
+  try{
+    const res=await fetch(docUrl,{cache:"no-store"});
+    if(!res.ok)return null;
+    const data=await res.json();
+    const raw=data&&data.fields&&data.fields.json&&data.fields.json.stringValue;
+    return raw?JSON.parse(raw):null;
+  }catch(e){return null}
+}
+
+const save=()=>{
+  syncLocalProfile();
+  try{localStorage.setItem(STORE_KEY,JSON.stringify(S))}catch(e){}
+  cloudPushProfile();
+};
+
 const app=document.getElementById("app");
-let timerId=null,revealId=null,nextId=null,updating=false;
-const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.1.0");
+let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home";
+const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.2.0");
 const LETTERS=["A","B","C","D","E","F"];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 // ===== IKONKALAR (SVG) =====
 const ICO={
   coin:`<span class="tok-coin" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#F5B942"/><circle cx="12" cy="12" r="7.2" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1.4"/><path d="M12 7.6v8.8M9.8 10.1c0-.95.95-1.55 2.2-1.55s2.2.6 2.2 1.55c0 1.95-4.4 1.3-4.4 3.45 0 .95.95 1.6 2.2 1.6s2.2-.65 2.2-1.6" stroke="#142B4A" stroke-width="1.6" stroke-linecap="round"/></svg></span>`,
-  book:`<svg width="34" height="34" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" fill="#2563EB" fill-opacity="0.16" stroke="#2563EB" stroke-width="1.8" stroke-linejoin="round"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H13v17h4.5A2.5 2.5 0 0 1 20 22V5.5Z" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.8" stroke-linejoin="round"/><path d="M15.5 3v7l1.5-1.2L18.5 10V3" fill="#14B8A6"/></svg>`,
+  book:`<svg width="32" height="32" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" fill="#2563EB" fill-opacity="0.16" stroke="#2563EB" stroke-width="1.8" stroke-linejoin="round"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H13v17h4.5A2.5 2.5 0 0 1 20 22V5.5Z" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.8" stroke-linejoin="round"/><path d="M15.5 3v7l1.5-1.2L18.5 10V3" fill="#14B8A6"/></svg>`,
+  google:`<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3.01h3.88c2.27-2.09 3.54-5.17 3.54-8.88Z"/><path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.95-2.91l-3.88-3.01c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.26v3.1A12 12 0 0 0 12 24Z"/><path fill="#FBBC05" d="M5.27 14.27A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.37-2.27v-3.1H1.26A12 12 0 0 0 0 12c0 1.94.46 3.77 1.26 5.37l4.01-3.1Z"/><path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.43-3.43C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.69 1.26 6.63l4.01 3.1c.95-2.85 3.6-4.96 6.73-4.96Z"/></svg>`,
   back:`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>`,
   chevron:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>`,
   lock:`<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`,
@@ -21,7 +83,17 @@ const ICO={
   info:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>`,
   check:`<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>`,
   x:`<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>`,
-  dot:`<svg width="8" height="8" viewBox="0 0 8 8" fill="currentColor" aria-hidden="true"><circle cx="4" cy="4" r="4"/></svg>`
+  dot:`<svg width="8" height="8" viewBox="0 0 8 8" fill="currentColor" aria-hidden="true"><circle cx="4" cy="4" r="4"/></svg>`,
+  menu:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>`,
+  cap:`<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10L12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/></svg>`,
+  calendar:`<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`,
+  trophy:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4a2 2 0 0 1-2-2V5h4M18 9h2a2 2 0 0 0 2-2V5h-4M6 4h12v6a6 6 0 0 1-12 0V4Z"/><path d="M12 16v4M8 20h8"/></svg>`,
+  spark:`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3Z"/></svg>`,
+  logout:`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>`,
+  navHome:`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>`,
+  navTopics:`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
+  navRes:`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>`,
+  navProf:`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>`
 };
 
 // ===== TOVUSH =====
@@ -31,9 +103,27 @@ notes.forEach(([f,d])=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type
 g.gain.setValueAtTime(.2,t+d);g.gain.exponentialRampToValueAtTime(.001,t+d+.25);o.connect(g);g.connect(ctx.destination);o.start(t+d);o.stop(t+d+.26)});}catch(e){}
 if(navigator.vibrate)navigator.vibrate(ok?60:[120,60,120]);}
 
-// ===== TAYMER VA MODAL TOZALASH =====
+// ===== TAYMER, MODAL VA NAVIGATSIYA =====
 function clearTimers(){clearInterval(timerId);clearTimeout(revealId);clearTimeout(nextId);timerId=null;revealId=null;nextId=null}
 function closeModal(){const m=document.getElementById("tarix-modal");if(m)m.remove()}
+function setNav(tab){
+  navTab=tab||"";
+  const old=document.getElementById("tarix-bnav");
+  if(old)old.remove();
+  if(!tab||!S.user){app.classList.remove("has-nav");return}
+  app.classList.add("has-nav");
+  const nav=document.createElement("nav");
+  nav.id="tarix-bnav";
+  nav.className="bnav";
+  nav.innerHTML=`<div class="bnav-inner">
+    <button type="button" class="bnav-item ${tab==="home"?"active":""}" onclick="home()"><span class="bnav-ico">${ICO.navHome}</span><span>Asosiy</span></button>
+    <button type="button" class="bnav-item ${tab==="topics"?"active":""}" onclick="allTopics()"><span class="bnav-ico">${ICO.navTopics}</span><span>Mavzular</span></button>
+    <button type="button" class="bnav-item ${tab==="results"?"active":""}" onclick="resultsOverview()"><span class="bnav-ico">${ICO.navRes}</span><span>Natijalar</span></button>
+    <button type="button" class="bnav-item ${tab==="profile"?"active":""}" onclick="profile()"><span class="bnav-ico">${ICO.navProf}</span><span>Sahifam</span></button>
+  </div>`;
+  document.body.appendChild(nav);
+}
+
 function showModal({icon=ICO.info,tone="",title,message,confirmText="Tushunarli",cancelText="",confirmClass="btn-primary",onConfirm=null}){
   closeModal();
   const wrap=document.createElement("div");
@@ -54,6 +144,25 @@ function showModal({icon=ICO.info,tone="",title,message,confirmText="Tushunarli"
     if(act==="ok"){closeModal();if(onConfirm)onConfirm()}
   });
   document.body.appendChild(wrap);
+}
+
+// ===== STATISTIKA HISOBLAGICHLARI =====
+function calcStats(){
+  const entries=Object.entries(S.results||{}).map(([k,v])=>{
+    const [g,i]=k.split("-").map(Number);
+    const [r,t]=String(v).split("/").map(Number);
+    const book=BOOKS[g],topic=book&&book.topics[i];
+    return {key:k,g,i,right:r||0,total:t||(topic?topic.qs.length:30),score:v,title:topic?topic.name:`${g}-sinf · ${(i||0)+1}-mavzu`,bookTitle:book?book.title:""};
+  });
+  const testsTaken=Math.max(S.stats.tests||0,entries.length);
+  let bestPct=null;
+  entries.forEach(e=>{
+    const p=e.total>0?Math.round((e.right/e.total)*100):0;
+    if(bestPct===null||p>bestPct)bestPct=p;
+  });
+  const avgPct=entries.length?Math.round(entries.reduce((a,e)=>a+(e.total?e.right/e.total*100:0),0)/entries.length):(S.stats.answered>0?Math.round((S.stats.right/S.stats.answered)*100):0);
+  const totalRight=Math.max(S.stats.right||0,entries.reduce((a,e)=>a+e.right,0));
+  return {entries,testsTaken,bestPct,avgPct,totalRight};
 }
 
 // ===== YANGILASH =====
@@ -81,25 +190,166 @@ async function checkUpdate(btnId,msgId){
   }
 }
 
-// ===== EKRANLAR =====
-function bar(back){
-  return `<div class="bar">${back?`<button class="back" onclick="${back}">${ICO.back}<span>Orqaga</span></button>`:"<h1>Tarix testlari</h1>"}<span class="tok">${ICO.coin}<span id="tok-val">${S.tokens}</span></span></div>`;
-}
-
-function welcome(){
-  clearTimers();closeModal();
+// ===== KIRISH / GOOGLE PROFIL =====
+function auth(prefillName=""){
+  clearTimers();closeModal();setNav("");
   app.innerHTML=`<div class="welcome"><div class="welcome-card">
     <div class="welcome-ico">${ICO.book}</div>
     <span class="welcome-tag">Tarix testlari</span>
-    <h1 class="welcome-title">Assalomu alaykum Dilyorbek xush kelibsz😘</h1>
-    <button class="btn btn-primary welcome-btn" onclick="home()">qani kettik!!</button>
+    <h1 class="welcome-title">Profilga kirish</h1>
+    <p class="auth-sub">Ism yoki taxallusingizni kiriting va Google hisobingiz orqali kiring</p>
+    <div class="field">
+      <label class="field-label" for="auth-name">Ism yoki taxallus</label>
+      <input id="auth-name" class="field-input" type="text" maxlength="32" placeholder="Masalan: Sanjarbek yoki @taxallus" value="${esc(prefillName)}">
+      <div id="auth-err" class="field-err"></div>
+    </div>
+    <button type="button" class="btn-google" onclick="openGoogleSheet()">${ICO.google}<span>Continue with Google</span></button>
+    <div class="auth-hint">Avvalgi ism va Google emailingizni kiritsangiz, saqlangan profilingiz va tokenlaringiz tiklanadi.</div>
     <button id="upd-w" class="upd-link" onclick="checkUpdate('upd-w','upd-w-msg')">${ICO.refresh}<span>Yangilash (${verLabel()})</span></button>
     <div id="upd-w-msg" class="upd-msg"></div>
   </div></div>`;
+  const inp=document.getElementById("auth-name");
+  if(inp)inp.addEventListener("input",()=>{const e=document.getElementById("auth-err");if(e)e.textContent=""});
+}
+
+function openGoogleSheet(){
+  const inp=document.getElementById("auth-name"),err=document.getElementById("auth-err");
+  const enteredName=(inp?inp.value:"").trim();
+  const savedList=Object.values(PROFILES).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+  if(!enteredName&&savedList.length===0){
+    if(err)err.textContent="Iltimos, avval ism yoki taxallusingizni kiriting";
+    if(inp)inp.focus();
+    return;
+  }
+  closeModal();
+  const wrap=document.createElement("div");
+  wrap.id="tarix-modal";
+  wrap.className="modal-backdrop";
+  const acctHtml=savedList.length?`<div class="acct-list">${savedList.map(p=>`<button type="button" class="acct-row" data-pick="${esc(p.email)}">
+    <span class="acct-av">${esc((p.name||"T").charAt(0).toUpperCase())}</span>
+    <span class="acct-info"><div class="acct-name">${esc(p.name)}</div><div class="acct-mail">${esc(p.email)}</div></span>
+    ${ICO.chevron}
+  </button>`).join("")}</div><div class="auth-divider">yoki boshqa email</div>`:"";
+
+  wrap.innerHTML=`<div class="modal-card left" role="dialog" aria-modal="true">
+    <div class="modal-g-head">${ICO.google}<h3 class="modal-title">Google hisob</h3></div>
+    <p class="modal-msg">${enteredName?`${esc(enteredName)} — profilni saqlash va tiklash uchun Google emailingizni kiriting`:"Saqlangan hisobni tanlang yoki yangi Google email kiriting"}</p>
+    ${acctHtml}
+    ${!enteredName?`<div class="field"><label class="field-label" for="g-name">Ism yoki taxallus</label><input id="g-name" class="field-input" type="text" maxlength="32" placeholder="Ismingizni kiriting"></div>`:""}
+    <div class="field">
+      <label class="field-label" for="g-email">Google email</label>
+      <input id="g-email" class="field-input" type="email" inputmode="email" autocomplete="email" placeholder="example@gmail.com">
+      <div id="g-err" class="field-err"></div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-secondary" data-act="cancel">Bekor qilish</button>
+      <button type="button" class="btn btn-primary" id="g-submit">Kirish</button>
+    </div>
+  </div>`;
+
+  wrap.addEventListener("click",async e=>{
+    const pickBtn=e.target&&e.target.closest("[data-pick]");
+    if(pickBtn){
+      const mail=pickBtn.getAttribute("data-pick");
+      const p=PROFILES[normEmail(mail)];
+      await completeSignIn(enteredName||(p&&p.name)||"Foydalanuvchi",mail);
+      return;
+    }
+    const act=e.target&&e.target.closest("[data-act]")?.getAttribute("data-act");
+    if(e.target===wrap||act==="cancel"){closeModal();return}
+    if(e.target&&e.target.id==="g-submit"){
+      const gNameInp=document.getElementById("g-name");
+      const nameVal=enteredName||(gNameInp?gNameInp.value.trim():"");
+      const mailVal=(document.getElementById("g-email")?.value||"").trim();
+      const gErr=document.getElementById("g-err");
+      if(!nameVal){if(gErr)gErr.textContent="Ism yoki taxallusingizni kiriting";return}
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mailVal)){if(gErr)gErr.textContent="To‘g‘ri Google email manzilini kiriting";return}
+      const btn=document.getElementById("g-submit");
+      if(btn){btn.disabled=true;btn.textContent="Yuklanmoqda..."}
+      await completeSignIn(nameVal,mailVal);
+    }
+  });
+  document.body.appendChild(wrap);
+  const mailFocus=document.getElementById("g-email");
+  if(mailFocus&&enteredName)setTimeout(()=>mailFocus.focus(),40);
+}
+
+async function completeSignIn(rawName,rawEmail){
+  const name=String(rawName||"").trim();
+  const email=normEmail(rawEmail);
+  let existing=PROFILES[email]||null;
+  if(!existing){
+    const remote=await cloudPullProfile(email);
+    if(remote&&remote.email)existing=remote;
+  }
+  const hasLegacyGuest=!Object.keys(PROFILES).length&&(S.tokens>0||Object.keys(S.results).length>0);
+
+  if(existing){
+    S.tokens=existing.tokens||0;
+    S.unlocked=Array.isArray(existing.unlocked)&&existing.unlocked.length?existing.unlocked:[6];
+    S.results=existing.results||{};
+    S.stats=Object.assign({tests:0,right:0,answered:0},existing.stats||{});
+    S.user={
+      id:existing.id||makeId(email),
+      name:name||existing.name,
+      handle:existing.handle||makeHandle(name||existing.name),
+      role:existing.role||"Tarix o‘quvchisi",
+      email,
+      joinedYear:existing.joinedYear||new Date().getFullYear()
+    };
+  }else{
+    const guestTokens=hasLegacyGuest?S.tokens:0;
+    const guestUnlocked=hasLegacyGuest?S.unlocked:[6];
+    const guestResults=hasLegacyGuest?S.results:{};
+    const guestStats=hasLegacyGuest?S.stats:{tests:0,right:0,answered:0};
+    S.tokens=guestTokens;
+    S.unlocked=guestUnlocked;
+    S.results=guestResults;
+    S.stats=guestStats;
+    S.user={
+      id:makeId(email),
+      name,
+      handle:makeHandle(name),
+      role:"Tarix o‘quvchisi",
+      email,
+      joinedYear:new Date().getFullYear()
+    };
+  }
+  profTab="results";
+  closeModal();
+  save();
+  home();
+}
+
+function signOut(){
+  showModal({
+    icon:ICO.logout,
+    tone:"danger",
+    title:"Profildan chiqish",
+    message:"Joriy profil saqlanib qoladi. Keyin shu ism va Google email bilan qayta kirishingiz mumkin.",
+    cancelText:"Bekor qilish",
+    confirmText:"Chiqish",
+    confirmClass:"btn-danger",
+    onConfirm:()=>{
+      syncLocalProfile();
+      profTab="results";
+      S=defaultState();
+      try{localStorage.setItem(STORE_KEY,JSON.stringify(S))}catch(e){}
+      auth();
+    }
+  });
+}
+
+// ===== ASOSIY EKRANLAR =====
+function bar(back){
+  const initial=S.user&&S.user.name?S.user.name.charAt(0).toUpperCase():"T";
+  const right=`<div class="bar-right">${!back&&S.user?`<button type="button" class="bar-avatar" onclick="profile()" title="Sahifam">${esc(initial)}</button>`:""}<span class="tok">${ICO.coin}<span id="tok-val">${S.tokens}</span></span></div>`;
+  return `<div class="bar">${back?`<button class="back" onclick="${back}">${ICO.back}<span>Orqaga</span></button>`:"<h1>Tarix testlari</h1>"}${right}</div>`;
 }
 
 function home(){
-  clearTimers();closeModal();
+  if(!S.user){auth();return}
+  clearTimers();closeModal();setNav("home");
   const cards=[6,7,8,9,10,11].map(g=>{
     const open=S.unlocked.includes(g)||CONFIG.price[g]===0;
     const has=BOOKS[g];
@@ -163,7 +413,7 @@ function openGrade(g){
 }
 
 function topics(g){
-  clearTimers();closeModal();
+  clearTimers();closeModal();setNav("topics");
   const list=BOOKS[g].topics.map((t,i)=>{
     const r=S.results[g+"-"+i];
     return `<button class="card" onclick="start(${g},${i})">
@@ -187,11 +437,225 @@ function topics(g){
     `<div class="card-list">${list}</div>`;
 }
 
+function allTopics(){
+  clearTimers();closeModal();setNav("topics");
+  const blocks=[6,7,8,9,10,11].filter(g=>BOOKS[g]&&(S.unlocked.includes(g)||CONFIG.price[g]===0)).map(g=>{
+    const items=BOOKS[g].topics.map((t,i)=>{
+      const r=S.results[g+"-"+i];
+      return `<button class="card" onclick="start(${g},${i})">
+        <div class="card-left">
+          <div class="grade-badge">${g}</div>
+          <div class="card-body">
+            <div class="card-title">${esc(t.name)}</div>
+            <div class="card-meta">
+              <span>${g}-sinf · ${t.qs.length} ta savol</span>
+              ${r?`<span class="badge-best">Eng yaxshi: ${esc(r)}</span>`:""}
+            </div>
+          </div>
+        </div>
+        <span class="card-action">${ICO.chevron}</span>
+      </button>`;
+    }).join("");
+    return items;
+  }).join("");
+  app.innerHTML=bar("home()")+`<h2>Ochiq mavzular</h2><p class="section-sub">Hozircha yechish uchun tayyor mavzular</p><div class="card-list">${blocks}</div>`;
+}
+
+function resultsOverview(){
+  clearTimers();closeModal();setNav("results");
+  const st=calcStats();
+  const list=st.entries.length?st.entries.map(e=>{
+    const pct=e.total>0?Math.round((e.right/e.total)*100):0;
+    return `<button class="card" onclick="start(${e.g},${e.i})">
+      <div class="card-left">
+        <div class="grade-badge">${e.g}</div>
+        <div class="card-body">
+          <div class="card-title">${esc(e.title)}</div>
+          <div class="card-meta">
+            <span class="badge-best">${esc(e.score)} (${pct}%)</span>
+            <span>Qayta ishlash</span>
+          </div>
+        </div>
+      </div>
+      <span class="card-action">${ICO.chevron}</span>
+    </button>`;
+  }).join("")
+  :`<div class="empty-box">Hozircha ishlangan test natijalari yo‘q.<button class="btn btn-primary" onclick="home()">Test tanlash</button></div>`;
+
+  app.innerHTML=bar("home()")+`<h2>Natijalarim</h2><p class="section-sub">${st.testsTaken} ta test · o‘rtacha ${st.avgPct}%</p><div class="card-list">${list}</div>`;
+}
+
+// ===== MUTOLAA USLUBIDAGI PROFIL ("SAHIFAM") =====
+function profile(tab){
+  if(!S.user){auth();return}
+  if(tab)profTab=tab;
+  clearTimers();closeModal();setNav("profile");
+  const u=S.user,st=calcStats();
+  const initial=(u.name||"T").charAt(0).toUpperCase();
+  const unlockedCount=[6,7,8,9,10,11].filter(g=>S.unlocked.includes(g)||CONFIG.price[g]===0).length;
+  const totalTopics=[6,7,8,9,10,11].reduce((a,g)=>a+(BOOKS[g]?BOOKS[g].topics.length:0),0);
+
+  let panelHtml="";
+  if(profTab==="results"){
+    panelHtml=st.entries.length?st.entries.map(e=>{
+      const pct=e.total>0?Math.round((e.right/e.total)*100):0;
+      return `<button class="card" onclick="start(${e.g},${e.i})">
+        <div class="card-left">
+          <div class="grade-badge">${e.g}</div>
+          <div class="card-body">
+            <div class="card-title">${esc(e.title)}</div>
+            <div class="card-meta"><span class="badge-best">${esc(e.score)} · ${pct}%</span><span>${e.g}-sinf</span></div>
+          </div>
+        </div>
+        <span class="card-action">${ICO.chevron}</span>
+      </button>`;
+    }).join("")
+    :`<div class="empty-box">Hali birorta test yakunlanmagan. Ilk natijangizni qayd eting!<button class="btn btn-primary" onclick="home()">Test ishlash</button></div>`;
+  }else if(profTab==="grades"){
+    panelHtml=[6,7,8,9,10,11].map(g=>{
+      const open=S.unlocked.includes(g)||CONFIG.price[g]===0;
+      const has=BOOKS[g];
+      return `<button class="card ${open?"":"lock"}" onclick="openGrade(${g})">
+        <div class="card-left">
+          <div class="grade-badge">${g}</div>
+          <div class="card-body">
+            <div class="card-title">${g}-sinf${has?" · "+esc(BOOKS[g].title):""}</div>
+            <div class="card-meta">${open?`<span class="badge-teal"><span class="dot-teal"></span>Ochiq</span>`:`<span>${CONFIG.price[g]} token</span>`}</div>
+          </div>
+        </div>
+        <span class="card-action">${open?ICO.chevron:ICO.lock}</span>
+      </button>`;
+    }).join("");
+  }else if(profTab==="badges"){
+    const badges=[
+      {title:"Ilk qadam",desc:"Kamida 1 ta testni yakunlash",done:st.testsTaken>=1},
+      {title:"Token yig‘uvchi",desc:"100 va undan ko‘p token to‘plash",done:S.tokens>=100},
+      {title:"Tarix bilimdoni",desc:"Kamida 80% natijaga erishish",done:(st.bestPct||0)>=80}
+    ];
+    panelHtml=badges.map(b=>`<div class="card">
+      <div class="card-left">
+        <div class="grade-badge" style="${b.done?"background:var(--success-soft);color:var(--success)":""}">${ICO.trophy}</div>
+        <div class="card-body">
+          <div class="card-title">${esc(b.title)}</div>
+          <div class="card-meta">${b.done?`<span class="badge-best">Ochilgan</span>`:`<span>${esc(b.desc)}</span>`}</div>
+        </div>
+      </div>
+    </div>`).join("");
+  }else{
+    const hasCloud=Boolean(CONFIG.firebase&&CONFIG.firebase.projectId&&CONFIG.firebase.apiKey);
+    panelHtml=`<div class="card" style="display:block;cursor:default">
+        <div class="card-title">Google hisob va zaxira</div>
+        <div class="card-meta" style="margin-top:6px">${ICO.google}<span>${esc(u.email)}</span></div>
+        <div class="card-meta" style="margin-top:6px">${hasCloud?`<span class="badge-best">Bulut sinxronizatsiyasi yoqilgan</span>`:`<span>Qurilmada saqlangan · Bulut (Firebase) keyin ulanadi</span>`}</div>
+      </div>
+      <button id="upd-p" class="btn upd-btn" onclick="checkUpdate('upd-p','upd-p-msg')">${ICO.refresh}<span>Yangilash (${verLabel()})</span></button>
+      <div id="upd-p-msg" class="upd-msg"></div>
+      <button class="btn btn-secondary" onclick="signOut()">${ICO.logout}<span>Boshqa akkauntga kirish / Chiqish</span></button>`;
+  }
+
+  app.innerHTML=`
+    <div class="prof-hero">
+      <div class="prof-cover">
+        <button type="button" class="prof-cover-btn" onclick="profile('account')" title="Hisob sozlamalari">${ICO.menu}</button>
+      </div>
+      <div class="prof-body">
+        <div class="prof-top-row">
+          <div class="prof-avatar">${esc(initial)}</div>
+          <div class="prof-actions">
+            <button type="button" class="prof-edit-btn" onclick="openEditProfile()">Profilni tahrirlash</button>
+            <button type="button" class="prof-icon-btn" onclick="signOut()" title="Chiqish">${ICO.logout}</button>
+          </div>
+        </div>
+        <h1 class="prof-name">${esc(u.name)}</h1>
+        <div class="prof-id">ID: ${esc(u.id)} &nbsp;|&nbsp; @${esc(u.handle)}</div>
+        <div class="prof-meta-row">
+          <span class="prof-meta-item">${ICO.cap}<span>${esc(u.role||"Tarix o‘quvchisi")}</span></span>
+          <span class="prof-meta-item">${ICO.calendar}<span>${esc(u.joinedYear||2026)}-yilda qo‘shilgan</span></span>
+        </div>
+        <div class="prof-mail-chip">${ICO.google}<span>${esc(u.email)}</span></div>
+        <div class="prof-follow"><b>${st.testsTaken}</b> ta test &nbsp;|&nbsp; <b>${st.avgPct}%</b> o‘rtacha natija</div>
+      </div>
+    </div>
+
+    <div class="prof-banner">
+      <div class="prof-banner-left">
+        <div class="prof-banner-ico">${ICO.spark}</div>
+        <div>
+          <div class="prof-banner-title">Tarix testlari</div>
+          <div class="prof-banner-sub">${unlockedCount} ta sinf ochiq · ${totalTopics} ta mavzu</div>
+        </div>
+      </div>
+      <button type="button" class="prof-banner-cta" onclick="home()">Sinflar ›</button>
+    </div>
+
+    <div class="prof-stats">
+      <div class="pstat">
+        <div class="pstat-label">Token balansi</div>
+        <div class="pstat-val">${ICO.coin}<span>${S.tokens}</span></div>
+      </div>
+      <div class="pstat">
+        <div class="pstat-label">Ishlangan test</div>
+        <div class="pstat-val"><span style="color:var(--accent-teal)">${ICO.clock}</span><span>${st.testsTaken} ta</span></div>
+      </div>
+      <div class="pstat">
+        <div class="pstat-label">Eng yaxshi</div>
+        <div class="pstat-val"><span style="color:var(--gold)">${ICO.trophy}</span><span>${st.bestPct!==null?st.bestPct+"%":"-"}</span></div>
+      </div>
+      <div class="pstat">
+        <div class="pstat-label">To‘g‘ri javoblar</div>
+        <div class="pstat-val"><span style="color:var(--primary-blue)">${ICO.check}</span><span>${st.totalRight} ta</span></div>
+      </div>
+    </div>
+
+    <div class="prof-tabs">
+      <button type="button" class="prof-tab ${profTab==="results"?"active":""}" onclick="profile('results')">Natijalar</button>
+      <button type="button" class="prof-tab ${profTab==="grades"?"active":""}" onclick="profile('grades')">Sinflar</button>
+      <button type="button" class="prof-tab ${profTab==="badges"?"active":""}" onclick="profile('badges')">Yutuqlar</button>
+      <button type="button" class="prof-tab ${profTab==="account"?"active":""}" onclick="profile('account')">Hisob</button>
+    </div>
+
+    <div class="prof-panel">${panelHtml}</div>
+  `;
+}
+
+function openEditProfile(){
+  if(!S.user)return;
+  closeModal();
+  const u=S.user,wrap=document.createElement("div");
+  wrap.id="tarix-modal";
+  wrap.className="modal-backdrop";
+  wrap.innerHTML=`<div class="modal-card left" role="dialog" aria-modal="true">
+    <h3 class="modal-title" style="margin-bottom:14px">Profilni tahrirlash</h3>
+    <div class="field"><label class="field-label" for="ed-name">Ism</label><input id="ed-name" class="field-input" type="text" maxlength="32" value="${esc(u.name)}"></div>
+    <div class="field"><label class="field-label" for="ed-handle">Taxallus (@)</label><input id="ed-handle" class="field-input" type="text" maxlength="20" value="${esc(u.handle)}"></div>
+    <div class="field"><label class="field-label" for="ed-role">Yo‘nalish</label><input id="ed-role" class="field-input" type="text" maxlength="32" value="${esc(u.role||"Tarix o‘quvchisi")}"></div>
+    <div id="ed-err" class="field-err"></div>
+    <div class="modal-actions" style="margin-top:8px">
+      <button type="button" class="btn btn-secondary" data-act="cancel">Bekor qilish</button>
+      <button type="button" class="btn btn-primary" id="ed-save">Saqlash</button>
+    </div>
+  </div>`;
+  wrap.addEventListener("click",e=>{
+    const act=e.target&&e.target.closest("[data-act]")?.getAttribute("data-act");
+    if(e.target===wrap||act==="cancel"){closeModal();return}
+    if(e.target&&e.target.id==="ed-save"){
+      const nm=(document.getElementById("ed-name")?.value||"").trim();
+      const hd=makeHandle(document.getElementById("ed-handle")?.value||nm);
+      const rl=(document.getElementById("ed-role")?.value||"").trim()||"Tarix o‘quvchisi";
+      if(!nm){const er=document.getElementById("ed-err");if(er)er.textContent="Ism bo‘sh bo‘lishi mumkin emas";return}
+      S.user.name=nm;S.user.handle=hd;S.user.role=rl;
+      save();closeModal();profile();
+    }
+  });
+  document.body.appendChild(wrap);
+}
+
+// ===== TEST JARAYONI =====
 let T;
 function start(g,i){
   const qs=BOOKS[g].topics[i].qs;
   T={g,i,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,locked:false,qs};
-  clearTimers();closeModal();
+  clearTimers();closeModal();setNav("");
   timerId=setInterval(()=>{
     T.left--;
     if(T.left<=0){finish();return}
@@ -288,10 +752,13 @@ function pick(k,el){
 function finish(){
   if(T.done)return;
   T.done=true;
-  clearTimers();closeModal();
+  clearTimers();closeModal();setNav("home");
   const key=T.g+"-"+T.i,sc=T.right+"/"+T.qs.length,delta=T.right*CONFIG.rightTokens-T.wrong*CONFIG.wrongTokens;
   const best=parseInt(S.results[key]);
   if(!(best>=T.right)){S.results[key]=sc}
+  S.stats.tests=(S.stats.tests||0)+1;
+  S.stats.right=(S.stats.right||0)+T.right;
+  S.stats.answered=(S.stats.answered||0)+T.right+T.wrong;
   save();
 
   const total=T.qs.length,unanswered=total-T.right-T.wrong,pct=Math.round((T.right/total)*100);
@@ -321,4 +788,4 @@ function finish(){
 }
 
 window.__TARIX_READY__=true;
-welcome();
+S.user?home():auth();
