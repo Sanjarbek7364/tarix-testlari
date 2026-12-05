@@ -132,7 +132,7 @@ const save=()=>{
 
 const app=document.getElementById("app");
 let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home",allowBrowserBack=false;
-const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.6.2");
+const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.7.0");
 const isFreeUser=()=>Boolean(S.user&&Array.isArray(CONFIG.freeEmails)&&CONFIG.freeEmails.map(normEmail).includes(normEmail(S.user.email)));
 const isAdmin=()=>Boolean(S.user&&Array.isArray(CONFIG.payment?.adminEmails)&&CONFIG.payment.adminEmails.map(normEmail).includes(normEmail(S.user.email)));
 const specialMap=()=>typeof SPECIAL!=="undefined"&&Array.isArray(SPECIAL)?SPECIAL:[];
@@ -1393,8 +1393,15 @@ function openEditProfile(){
 
 // ===== TEST JARAYONI =====
 let T;
+function shuffleQuestionOpts(qs){
+  return (qs||[]).map(item=>{
+    if(!item||!Array.isArray(item.o))return item;
+    const order=shuffleArr(item.o.map((_,idx)=>idx));
+    return {q:item.q,o:order.map(idx=>item.o[idx]),a:order.indexOf(item.a)};
+  });
+}
 function runQuiz(state){
-  T=state;
+  T=Object.assign({},state,{qs:shuffleQuestionOpts(state.qs)});
   clearTimers();closeModal();setNav("");
   timerId=setInterval(()=>{
     T.left--;
