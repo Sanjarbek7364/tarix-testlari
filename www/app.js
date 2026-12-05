@@ -132,7 +132,8 @@ const save=()=>{
 
 const app=document.getElementById("app");
 let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home",allowBrowserBack=false;
-const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.8.0");
+const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.8.1");
+const isSingleGrade=g=>Number(g)===6;
 const isFreeUser=()=>Boolean(S.user&&Array.isArray(CONFIG.freeEmails)&&CONFIG.freeEmails.map(normEmail).includes(normEmail(S.user.email)));
 const isAdmin=()=>Boolean(S.user&&Array.isArray(CONFIG.payment?.adminEmails)&&CONFIG.payment.adminEmails.map(normEmail).includes(normEmail(S.user.email)));
 const specialMap=()=>typeof SPECIAL!=="undefined"&&Array.isArray(SPECIAL)?SPECIAL:[];
@@ -516,12 +517,18 @@ function home(){
 
   const cards=[6,7,8,9,10,11].map(g=>{
     const open=isGradeOpen(g);
+    const single=isSingleGrade(g);
     const sub=getGradeSubjects(g);
+    const book=BOOKS[g];
     const cls=open?"":"lock";
     const meta=open
-      ?(sub.total>0
-        ?`<span class="badge-teal"><span class="dot-teal"></span>${sub.total} ta mavzu</span><span>O‘zbekiston · Jahon · Aralash</span>`
-        :`<span>O‘zbekiston · Jahon · Aralash</span>`)
+      ?(single
+        ?(book&&book.topics.length>0
+          ?`<span class="badge-teal"><span class="dot-teal"></span>${book.topics.length} ta mavzu</span><span>${esc(book.title)}</span>`
+          :`<span>${esc(book?.title||"Qadimgi dunyo tarixi")}</span>`)
+        :(sub.total>0
+          ?`<span class="badge-teal"><span class="dot-teal"></span>${sub.total} ta mavzu</span><span>O‘zbekiston · Jahon · Aralash</span>`
+          :`<span>O‘zbekiston · Jahon · Aralash</span>`))
       :`<span class="badge-price">${ICO.coin}<span>${CONFIG.price[g]} token kerak</span></span>`;
     const rightIco=open?ICO.chevron:ICO.lock;
     return `<button class="card ${cls}" onclick="openGrade(${g})">
@@ -538,7 +545,7 @@ function home(){
 
   app.innerHTML=bar()+adminBanner+`<div class="card-list">${specialCard}${cards}</div>`+
     `<div class="upd-box"><button id="upd-h" class="btn upd-btn" onclick="checkUpdate('upd-h','upd-h-msg')">${ICO.refresh}<span>Yangilash (${verLabel()})</span></button><div id="upd-h-msg" class="upd-msg"></div></div>`+
-    `<div class="note"><span class="note-ico">${ICO.info}</span><span>Har bir sinf ichida O‘zbekiston tarixi, Jahon tarixi va Aralash quiz mavjud. Faqat 6-sinf bepul; to‘g‘ri javob +${CONFIG.rightTokens}, xato javob -${CONFIG.wrongTokens} token.</span></div>`;
+    `<div class="note"><span class="note-ico">${ICO.info}</span><span>6-sinfda Qadimgi dunyo tarixi, 7–11-sinflarda O‘zbekiston tarixi, Jahon tarixi va Aralash quiz mavjud. Faqat 6-sinf bepul; to‘g‘ri javob +${CONFIG.rightTokens}, xato javob -${CONFIG.wrongTokens} token.</span></div>`;
   refreshOrderStateAsync();
 }
 
@@ -640,6 +647,26 @@ function openGrade(g){
 function gradeMenu(g){
   if(!S.user){auth();return}
   clearTimers();closeModal();setNav("home");
+  if(isSingleGrade(g)){
+    const book=BOOKS[g];
+    const tList=book&&Array.isArray(book.topics)?book.topics:[];
+    const qTotal=tList.reduce((s,t)=>s+(t.qs?t.qs.length:0),0);
+    const doneCount=tList.filter((_,i)=>Boolean(S.results[g+"-"+i])).length;
+    app.innerHTML=bar("home()")+
+      `<h2>${g}-sinf</h2>`+
+      `<p class="section-sub">${esc(book?book.title:"Qadimgi dunyo tarixi")}</p>`+
+      `<div class="grade-intro">
+        <div class="grade-intro-ico">${ICO.book}</div>
+        <h3 class="grade-intro-title">${esc(book?book.title:"Qadimgi dunyo tarixi")}</h3>
+        <p class="grade-intro-sub">${tList.length} ta mavzu · ${qTotal} ta savol · har bir test ${CONFIG.minutes} daqiqa</p>
+        <div class="grade-intro-badges">
+          <span class="badge-teal"><span class="dot-teal"></span>Bepul</span>
+          ${doneCount?`<span class="badge-best">${doneCount} / ${tList.length} mavzu ishlangan</span>`:""}
+        </div>
+        <button type="button" class="btn btn-primary grade-start-btn" ${tList.length?"":"disabled"} onclick="topics(${g})">Testni ishlash</button>
+      </div>`;
+    return;
+  }
   const sub=getGradeSubjects(g);
   app.innerHTML=bar("home()")+
     `<h2>${g}-sinf</h2>`+
@@ -834,10 +861,11 @@ function topics(g){
   const book=getBook(g);
   if(!book)return;
   clearTimers();closeModal();setNav("topics");
-  const backFn=isSpecialId(g)?"specialSection()":"home()";
+  const backFn=isSpecialId(g)?"specialSection()":isSingleGrade(g)?`gradeMenu(${Number(g)})`:"home()";
+  const gArg=/^\d+$/.test(String(g))?Number(g):`'${esc(g)}'`;
   const list=book.topics.map((t,i)=>{
     const r=S.results[g+"-"+i];
-    return `<button class="card" onclick="start('${esc(g)}',${i})">
+    return `<button class="card" onclick="start(${gArg},${i})">
       <div class="card-left">
         <div class="grade-badge">${i+1}</div>
         <div class="card-body">
@@ -877,6 +905,23 @@ function allTopics(){
   ).join("");
 
   const grCards=[6,7,8,9,10,11].filter(g=>isGradeOpen(g)).map(g=>{
+    if(isSingleGrade(g)){
+      const book=BOOKS[g];
+      if(!book||!Array.isArray(book.topics))return "";
+      return book.topics.map((t,i)=>{
+        const r=S.results[g+"-"+i];
+        return `<button class="card" onclick="start(${g},${i})">
+          <div class="card-left">
+            <div class="grade-badge">${g}</div>
+            <div class="card-body">
+              <div class="card-title">${esc(t.name)}</div>
+              <div class="card-meta"><span>${g}-sinf · ${esc(book.title)} · ${t.qs.length} ta savol</span>${r?`<span class="badge-best">Eng yaxshi: ${esc(r)}</span>`:""}</div>
+            </div>
+          </div>
+          <span class="card-action">${ICO.chevron}</span>
+        </button>`;
+      }).join("");
+    }
     const sub=getGradeSubjects(g);
     const renderSub=(list,subj,label)=>list.map((item,i)=>{
       const r=S.results[item.rKey];
@@ -1189,7 +1234,11 @@ async function reviewOrder(id,status){
 }
 
 function openResultEntry(key){
-  if(key.startsWith("mix-")){mixedSetup(Number(key.slice(4)));return}
+  if(key.startsWith("mix-")){
+    const g=Number(key.slice(4));
+    isSingleGrade(g)?gradeMenu(g):mixedSetup(g);
+    return;
+  }
   const uzM=key.match(/^(\d+)-uz-(\d+)$/),jhM=key.match(/^(\d+)-jh-(\d+)$/);
   if(uzM||jhM){
     const m=uzM||jhM;
@@ -1417,7 +1466,8 @@ function runQuiz(state){
 function start(g,i){
   const book=getBook(g);
   if(!book||!book.topics[i])return;
-  runQuiz({g,i,rKey:g+"-"+i,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,locked:false,qs:book.topics[i].qs});
+  const label=isSpecialId(g)?book.title:`${g}-sinf · ${book.title}`;
+  runQuiz({g,i,label,rKey:g+"-"+i,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,locked:false,qs:book.topics[i].qs});
 }
 
 function startSubject(g,subj,idx){
@@ -1473,6 +1523,8 @@ function confirmExitApp(){
 function handleBackAction(){
   if(document.getElementById("tarix-modal")){closeModal();return true}
   if(T&&!T.done){confirmFinish();return true}
+  const backBtn=S.user&&document.querySelector(".bar .back");
+  if(backBtn){backBtn.click();return true}
   if(S.user&&(navTab!=="home"||document.querySelector(".res-card"))){home();return true}
   confirmExitApp();
   return true;
@@ -1561,8 +1613,9 @@ function finish(){
   const total=T.qs.length,unanswered=total-T.right-T.wrong,pct=Math.round((T.right/total)*100);
   const barColor=pct>=70?"var(--success)":pct>=40?"var(--primary-blue)":"var(--gold)";
   const topicName=T.topicName||(getBook(T.g)&&getBook(T.g).topics[T.i]?getBook(T.g).topics[T.i].name:"");
-  const retryFn=T.mixed?"launchMixed()":T.subj?`startSubject(${T.g},'${T.subj}',${T.i})`:`start('${esc(T.g)}',${T.i})`;
-  const backFn=T.mixed?`mixedSetup(${T.g})`:T.subj?`subjectTopics(${T.g},'${T.subj}')`:`topics('${esc(T.g)}')`;
+  const gArg=/^\d+$/.test(String(T.g))?Number(T.g):`'${esc(T.g)}'`;
+  const retryFn=T.mixed?"launchMixed()":T.subj?`startSubject(${T.g},'${T.subj}',${T.i})`:`start(${gArg},${T.i})`;
+  const backFn=T.mixed?`mixedSetup(${T.g})`:T.subj?`subjectTopics(${T.g},'${T.subj}')`:`topics(${gArg})`;
   const backLbl=T.mixed?"Aralash quiz sozlamalari":"Mavzular";
 
   app.innerHTML=bar("home()")+

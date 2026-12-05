@@ -1990,3 +1990,52 @@ h2 {
   font-weight: 700;
   cursor: pointer;
 }
+
+/* ===== SINGLE GRADE INTRO (6-SINF) ===== */
+.grade-intro {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 26px 20px 22px;
+  text-align: center;
+  box-shadow: var(--shadow-md);
+}
+
+.grade-intro-ico {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 14px;
+  border-radius: 18px;
+  background: var(--bg-secondary);
+  color: var(--primary-blue);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.grade-intro-title {
+  margin: 0 0 6px;
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--primary-dark);
+}
+
+.grade-intro-sub {
+  margin: 0 0 14px;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.grade-intro-badges {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.grade-start-btn {
+  font-size: 16px;
+  padding: 15px 20px;
+}
