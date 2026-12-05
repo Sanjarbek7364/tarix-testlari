@@ -31,8 +31,8 @@ app.innerHTML=`<div class="bar"><button class="back" onclick="if(confirm('Testni
 function pick(k,el){if(T.locked)return;T.locked=true;const q=T.qs[T.n],ok=k===q.a,btns=[...document.querySelectorAll(".opt")];
 if(ok){T.right++;S.tokens+=CONFIG.rightTokens;el.classList.add("ok")}else{T.wrong++;S.tokens=Math.max(0,S.tokens-CONFIG.wrongTokens);el.classList.add("bad");btns[q.a].classList.add("ok")}
 save();beep(ok);clearTimeout(nextId);nextId=setTimeout(()=>{if(T.done)return;T.locked=false;T.n++;T.n>=T.qs.length?finish():show()},900)}
-function finish(){if(T.done)return;T.done=true;clearInterval(timerId);clearTimeout(nextId);const key=T.g+"-"+T.i,sc=T.right+"/"+T.qs.length;
+function finish(){if(T.done)return;T.done=true;clearInterval(timerId);clearTimeout(nextId);const key=T.g+"-"+T.i,sc=T.right+"/"+T.qs.length,delta=T.right*CONFIG.rightTokens-T.wrong*CONFIG.wrongTokens;
 const best=parseInt(S.results[key]);if(!(best>=T.right)){S.results[key]=sc}save();
-app.innerHTML=bar("home()")+`<h2>Natija</h2><div class="card" style="display:block">To‘g‘ri: <b>${T.right}</b><br>Noto‘g‘ri: <b>${T.wrong}</b><br>Javobsiz: <b>${T.qs.length-T.right-T.wrong}</b><br>Tokenlar: <b>+${T.right*CONFIG.rightTokens-T.wrong*CONFIG.wrongTokens}</b></div>
+app.innerHTML=bar("home()")+`<h2>Natija</h2><div class="card" style="display:block">To‘g‘ri: <b>${T.right}</b><br>Noto‘g‘ri: <b>${T.wrong}</b><br>Javobsiz: <b>${T.qs.length-T.right-T.wrong}</b><br>Tokenlar: <b>${delta>=0?"+"+delta:delta}</b></div>
 <button class="btn" onclick="start(${T.g},${T.i})">Qayta ishlash</button><button class="btn" onclick="topics(${T.g})">Mavzular</button>`}
 home();
