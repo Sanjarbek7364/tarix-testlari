@@ -182,7 +182,7 @@
   };
 
   (async function startBoot() {
-    let bundled = { version: "1.9.1", notes: "" };
+    let bundled = { version: "1.10.0", notes: "" };
     try {
       const r = await fetch("version.json", { cache: "no-store" });
       if (r.ok) bundled = await r.json();

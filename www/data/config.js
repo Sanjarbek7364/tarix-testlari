@@ -3,8 +3,8 @@ const CONFIG={startTokens:10,rightTokens:3,wrongTokens:1,minutes:25,
  // sinf: narx (token). Faqat 6-sinf bepul.
  price:{6:0,7:150,8:300,9:500,10:800,11:1000},
  specialPrice:100,
- freeEmails:["dxabibilloyev@gmail.com"],
- proPlusEmails:["dxabibilloyev@gmail.com"],
+ freeEmails:["d.habibullayev@gmail.com","dxabibilloyev@gmail.com"],
+ proPlusEmails:["d.habibullayev@gmail.com","dxabibilloyev@gmail.com"],
  // Token paketlari (Jamg'arma sahifasi)
  packs:[
   {tokens:50,sum:5000,label:"Boshlang‘ich paket",badge:""},
@@ -15,7 +15,7 @@ const CONFIG={startTokens:10,rightTokens:3,wrongTokens:1,minutes:25,
  payment:{
   card:"9860 1606 4264 6758",
   holder:"Sanjarbek Xabibilloyev",
-  adminEmails:["dxabibilloyev@gmail.com"]
+  adminEmails:["d.habibullayev@gmail.com","dxabibilloyev@gmail.com"]
  },
  // Firebase ulanishi
  firebase:{apiKey:"AIzaSyBj4ueSn5Gp_uOGxZSM-BAaj4iCj2RTYBI",projectId:"tarix-testlari"}};

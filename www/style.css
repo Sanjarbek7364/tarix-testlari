@@ -2378,3 +2378,162 @@ h2 {
   font-size: 16px;
   padding: 15px 20px;
 }
+
+/* ===== ADMIN USERS ANALYTICS ===== */
+.admin-alert.users {
+  background: linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%);
+  border-color: #93C5FD;
+  color: #1E3A8A;
+}
+
+.admin-badge.blue {
+  background: var(--primary-blue);
+  color: #FFFFFF;
+}
+
+.adm-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  background: var(--bg-secondary);
+  padding: 4px;
+  border-radius: 14px;
+  margin-bottom: 14px;
+}
+
+.adm-switch-btn {
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  padding: 9px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.adm-switch-btn.active {
+  background: var(--bg-card);
+  color: var(--primary-dark);
+  box-shadow: var(--shadow-sm);
+}
+
+.adm-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.adm-search-row .field-input {
+  flex: 1;
+  padding: 10px 13px;
+  font-size: 14px;
+  background: var(--bg-card);
+}
+
+.adm-user-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.adm-user-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 13px 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+.adm-user-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.adm-user-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.adm-user-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.adm-user-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.adm-user-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--primary-dark);
+}
+
+.adm-role-chip {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #FFEDD5;
+  color: #9A3412;
+}
+
+.adm-user-mail {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-user-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 9px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.adm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--bg-main);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.adm-chip.live {
+  background: var(--success-soft);
+  border-color: rgba(22, 163, 74, 0.25);
+  color: var(--success);
+}
+
+.adm-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+}
+
+.adm-online-sub {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--success);
+  margin-top: 2px;
+}

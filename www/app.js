@@ -128,6 +128,61 @@ async function cloudPullProfile(email){
   }catch(e){return null}
 }
 
+async function cloudFetchProfiles(){
+  const fb=CONFIG.firebase;
+  if(!fb||!fb.projectId||!fb.apiKey)return [];
+  const list=[];
+  let token="";
+  for(let page=0;page<10;page++){
+    const url=`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(fb.projectId)}/databases/(default)/documents/profiles?pageSize=100${token?"&pageToken="+encodeURIComponent(token):""}&key=${encodeURIComponent(fb.apiKey)}`;
+    try{
+      const res=await fetch(url,{cache:"no-store"});
+      if(!res.ok)break;
+      const data=await res.json();
+      (data.documents||[]).forEach(d=>{
+        const raw=d&&d.fields&&d.fields.json&&d.fields.json.stringValue;
+        try{if(raw){const o=JSON.parse(raw);if(o&&o.email)list.push(o)}}catch(e){}
+      });
+      token=data.nextPageToken||"";
+      if(!token)break;
+    }catch(e){break}
+  }
+  return list;
+}
+
+async function getAllUsers(){
+  const remote=await cloudFetchProfiles();
+  const map=new Map();
+  Object.values(PROFILES||{}).forEach(p=>{
+    if(!p||!p.email)return;
+    const k=normEmail(p.email);
+    map.set(k,p);
+  });
+  remote.forEach(p=>{
+    if(!p||!p.email)return;
+    const k=normEmail(p.email);
+    const prev=map.get(k);
+    if(!prev||(p.updatedAt||0)>=(prev.updatedAt||0))map.set(k,p);
+  });
+  const users=[...map.values()].map(p=>({
+    id:p.id||makeId(p.email),
+    name:p.name||"Foydalanuvchi",
+    handle:p.handle||makeHandle(p.name||"user"),
+    role:p.role||"Tarix o‘quvchisi",
+    email:normEmail(p.email),
+    avatar:safeAvatarSrc(p.avatar),
+    plan:p.plan||"",
+    tokens:Number(p.tokens)||0,
+    tests:Number(p.stats&&p.stats.tests)||Object.keys(p.results||{}).length||0,
+    right:Number(p.stats&&p.stats.right)||0,
+    answered:Number(p.stats&&p.stats.answered)||0,
+    unlockedCount:Array.isArray(p.unlocked)?p.unlocked.length:1,
+    updatedAt:Number(p.updatedAt)||0
+  }));
+  users.sort((a,b)=>b.updatedAt-a.updatedAt);
+  return users;
+}
+
 const save=()=>{
   syncLocalProfile();
   try{localStorage.setItem(STORE_KEY,JSON.stringify(S))}catch(e){}
@@ -135,8 +190,8 @@ const save=()=>{
 };
 
 const app=document.getElementById("app");
-let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home",allowBrowserBack=false;
-const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.9.1");
+let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home",allowBrowserBack=false,navSeq=0,lastPresencePing=0,ADMIN_USERS_CACHE=null;
+const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.10.0");
 const isSingleGrade=g=>Number(g)===6;
 const isProPlus=uOrEmail=>{
   const u=typeof uOrEmail==="string"?{email:uOrEmail}:(uOrEmail||S.user);
@@ -225,6 +280,7 @@ if(navigator.vibrate)navigator.vibrate(ok?60:[120,60,120]);}
 function clearTimers(){clearInterval(timerId);clearTimeout(revealId);clearTimeout(nextId);timerId=null;revealId=null;nextId=null}
 function closeModal(){const m=document.getElementById("tarix-modal");if(m)m.remove()}
 function setNav(tab){
+  navSeq++;
   navTab=tab||"";
   const old=document.getElementById("tarix-bnav");
   if(old)old.remove();
@@ -532,7 +588,12 @@ function home(){
   clearTimers();closeModal();setNav("home");
   reconcileApprovedOrders();
   const pendingLocal=isAdmin()?loadLocalOrders().filter(o=>o.status==="pending").length:0;
-  const adminBanner=isAdmin()?`<button type="button" id="home-admin-alert" class="admin-alert" onclick="adminPayments('pending')">
+  const cachedUsers=isAdmin()?(ADMIN_USERS_CACHE||Object.values(PROFILES||{})):[];
+  const cachedCnt=cachedUsers.length;
+  const adminBanner=isAdmin()?`<button type="button" id="home-admin-users" class="admin-alert users" onclick="adminUsers()">
+    <div><div style="font-weight:800;font-size:14.5px">👥 Admin · Foydalanuvchilar</div><div style="font-size:12.5px;margin-top:2px" id="home-users-sub">${ADMIN_USERS_CACHE?`Jami ${cachedCnt} ta foydalanuvchi`:`Foydalanuvchilar soni va faolligini ko‘rish`}</div></div>
+    <span class="admin-badge blue" id="home-users-cnt">${cachedCnt?`${cachedCnt} ta`:"Ochish"}</span>
+  </button><button type="button" id="home-admin-alert" class="admin-alert" onclick="adminPayments('pending')">
     <div><div style="font-weight:800;font-size:14.5px">🛡 Admin · To‘lov cheklari</div><div style="font-size:12.5px;margin-top:2px" id="home-admin-sub">${pendingLocal?`${pendingLocal} ta yangi chek tasdiqlashni kutmoqda`:"Yangi to‘lov cheklarini ko‘rish"}</div></div>
     <span class="admin-badge" id="home-admin-cnt">${pendingLocal?`🔔 ${pendingLocal}`:"Ochish"}</span>
   </button>`:"";
@@ -578,11 +639,22 @@ function home(){
   app.innerHTML=bar()+adminBanner+`<div class="card-list">${specialCard}${cards}</div>`+
     `<div class="upd-box"><button id="upd-h" class="btn upd-btn" onclick="checkUpdate('upd-h','upd-h-msg')">${ICO.refresh}<span>Yangilash (${verLabel()})</span></button><div id="upd-h-msg" class="upd-msg"></div></div>`+
     `<div class="note"><span class="note-ico">${ICO.info}</span><span>6-sinfda Qadimgi dunyo tarixi, 7–11-sinflarda O‘zbekiston tarixi, Jahon tarixi va Aralash quiz mavjud. Faqat 6-sinf bepul; to‘g‘ri javob +${CONFIG.rightTokens}, xato javob -${CONFIG.wrongTokens} token.</span></div>`;
+  pingPresence();
   refreshOrderStateAsync();
+}
+
+function pingPresence(){
+  if(!S.user||!S.user.email)return;
+  const now=Date.now();
+  if(now-lastPresencePing<180000)return;
+  lastPresencePing=now;
+  syncLocalProfile();
+  cloudPushProfile();
 }
 
 async function refreshOrderStateAsync(){
   if(!S.user)return;
+  const mySeq=navSeq;
   const orders=await getOrders();
   const added=reconcileApprovedOrders(orders);
   if(added>0){
@@ -594,6 +666,16 @@ async function refreshOrderStateAsync(){
     const sub=document.getElementById("home-admin-sub"),cnt=document.getElementById("home-admin-cnt");
     if(sub)sub.textContent=pending?`${pending} ta yangi chek tasdiqlashni kutmoqda`:"Yangi to‘lov cheklarini ko‘rish";
     if(cnt)cnt.textContent=pending?`🔔 ${pending}`:"Ochish";
+    const users=await getAllUsers();
+    if(mySeq!==navSeq)return;
+    ADMIN_USERS_CACHE=users;
+    const now=Date.now();
+    const onlineCnt=users.filter(u=>u.updatedAt&&(now-u.updatedAt)<=900000).length;
+    const todayCnt=users.filter(u=>u.updatedAt&&(now-u.updatedAt)<=86400000).length;
+    const totalTests=users.reduce((s,u)=>s+u.tests,0);
+    const uSub=document.getElementById("home-users-sub"),uCnt=document.getElementById("home-users-cnt");
+    if(uSub)uSub.textContent=`Bugun ${todayCnt} ta faol${onlineCnt?` (${onlineCnt} ta hozir)`:""} · ${totalTests} ta test`;
+    if(uCnt)uCnt.textContent=`${users.length} ta`;
   }
 }
 
@@ -1110,7 +1192,7 @@ function buyPack(idx=0){
   const opts=packs.map((p,i)=>`<option value="${i}" ${i===selIdx?"selected":""}>${p.tokens} ta token — ${p.sum.toLocaleString("ru-RU")} so‘m</option>`).join("");
   wrap.innerHTML=`<div class="modal-card left" role="dialog" aria-modal="true">
     <h3 class="modal-title" style="margin-bottom:8px">To‘lov va chek yuborish</h3>
-    <p class="modal-msg" style="margin-bottom:10px">1) Kartaga pul o‘tkazing · 2) Chek rasmini yuklab yuboring. Admin (dxabibilloyev) tekshirib tasdiqlaydi.</p>
+    <p class="modal-msg" style="margin-bottom:10px">1) Kartaga pul o‘tkazing · 2) Chek rasmini yuklab yuboring. Admin tekshirib tasdiqlaydi.</p>
     <div class="pay-card-box" style="padding:12px;margin-bottom:12px">
       <div class="pay-card-row" style="margin:0 0 4px">
         <span class="pay-card-num" style="font-size:15.5px">${esc(pay.card)}</span>
@@ -1234,8 +1316,12 @@ async function adminPayments(tab="pending"){
   :`<div class="empty-box" style="padding:18px">Bu bo‘limda hozircha cheklar yo‘q.</div>`;
 
   app.innerHTML=bar("wallet()")+
-    `<h2>🛡 Admin · To‘lov cheklari</h2>`+
+    `<h2>🛡 Admin paneli</h2>`+
     `<p class="section-sub">Foydalanuvchilar yuborgan to‘lov cheklarini tekshirish</p>`+
+    `<div class="adm-switch">
+      <button type="button" class="adm-switch-btn" onclick="adminUsers()">👥 Foydalanuvchilar</button>
+      <button type="button" class="adm-switch-btn active" onclick="adminPayments('${esc(tab)}')">🧾 To‘lov cheklari (${counts.pending})</button>
+    </div>`+
     (!hasCloud?`<div class="note" style="margin-top:0;margin-bottom:12px"><span class="note-ico">${ICO.info}</span><span>Hozir lokal rejimda (faqat shu qurilmadagi cheklar ko‘rinadi). Barcha telefonlardan cheklar kelishi uchun <b>config.js</b> ga Firebase ulanishi kerak.</span></div>`:"")+
     `<div class="prof-tabs" style="margin-bottom:12px">
       <button type="button" class="prof-tab ${tab==="pending"?"active":""}" onclick="adminPayments('pending')">Yangi (${counts.pending})</button>
@@ -1244,6 +1330,133 @@ async function adminPayments(tab="pending"){
       <button type="button" class="prof-tab ${tab==="all"?"active":""}" onclick="adminPayments('all')">Barchasi (${counts.all})</button>
     </div>`+
     `<div class="ord-list">${cardsHtml}</div>`;
+}
+
+function fmtRelTime(ts){
+  if(!ts)return "Noma’lum";
+  const diff=Math.max(0,Date.now()-ts);
+  const mins=Math.floor(diff/60000);
+  if(mins<15)return "Hozir faol";
+  if(mins<60)return `${mins} daqiqa oldin`;
+  const hrs=Math.floor(mins/60);
+  if(hrs<24)return `${hrs} soat oldin`;
+  const days=Math.floor(hrs/24);
+  if(days===1)return "Kecha";
+  if(days<7)return `${days} kun oldin`;
+  return fmtDate(ts);
+}
+
+function renderAdminUsersList(users,filter,query){
+  const now=Date.now();
+  const q=String(query||"").trim().toLowerCase();
+  let list=users||[];
+  if(filter==="today")list=list.filter(u=>u.updatedAt&&(now-u.updatedAt)<=86400000);
+  else if(filter==="pro")list=list.filter(u=>isProPlus(u));
+  else if(filter==="tested")list=list.filter(u=>u.tests>0);
+  if(q)list=list.filter(u=>u.name.toLowerCase().includes(q)||u.email.includes(q)||u.handle.toLowerCase().includes(q)||String(u.id).includes(q));
+  const adminSet=new Set((CONFIG.payment?.adminEmails||[]).map(normEmail));
+
+  if(!list.length){
+    return `<div class="empty-box" style="padding:18px">Mos keluvchi foydalanuvchi topilmadi.</div>`;
+  }
+  return `<div class="adm-user-list">`+list.map(u=>{
+    const isLive=u.updatedAt&&(now-u.updatedAt)<=900000;
+    const isAdm=adminSet.has(u.email);
+    const pro=isProPlus(u);
+    const acc=u.answered>0?Math.round((u.right/u.answered)*100):null;
+    return `<div class="adm-user-card">
+      <div class="adm-user-top">
+        ${avatarHtml(u,"md")}
+        <div class="adm-user-info">
+          <div class="adm-user-head">
+            <div class="adm-user-name-row">
+              <span class="adm-user-name">${esc(u.name)}</span>
+              ${pro?`<span class="pro-badge sm">✦ PRO+</span>`:""}
+              ${isAdm?`<span class="adm-role-chip">Admin</span>`:""}
+            </div>
+          </div>
+          <div class="adm-user-mail">${esc(u.email)} · @${esc(u.handle)}</div>
+        </div>
+      </div>
+      <div class="adm-user-meta">
+        <span class="adm-chip ${isLive?"live":""}">${isLive?`<span class="adm-live-dot"></span>`:""}${esc(fmtRelTime(u.updatedAt))}</span>
+        <span class="adm-chip">🪙 ${u.tokens} token</span>
+        <span class="adm-chip">📝 ${u.tests} ta test${acc!==null?` (${acc}%)`:""}</span>
+      </div>
+    </div>`;
+  }).join("")+`</div>`;
+}
+
+async function adminUsers(filter="all",query="",forceRefresh=false){
+  if(!S.user||!isAdmin()){home();return}
+  clearTimers();closeModal();setNav("home");
+  const mySeq=navSeq;
+  const hasCloud=Boolean(CONFIG.firebase&&CONFIG.firebase.projectId&&CONFIG.firebase.apiKey);
+
+  const draw=(users,loading)=>{
+    const now=Date.now();
+    const list=users||[];
+    const onlineCnt=list.filter(u=>u.updatedAt&&(now-u.updatedAt)<=900000).length;
+    const todayCnt=list.filter(u=>u.updatedAt&&(now-u.updatedAt)<=86400000).length;
+    const weekCnt=list.filter(u=>u.updatedAt&&(now-u.updatedAt)<=604800000).length;
+    const totalTests=list.reduce((s,u)=>s+u.tests,0);
+    const proCnt=list.filter(u=>isProPlus(u)).length;
+    const testedCnt=list.filter(u=>u.tests>0).length;
+
+    app.innerHTML=bar("home()")+
+      `<h2>🛡 Admin paneli</h2>`+
+      `<p class="section-sub">Ilovadan foydalanayotganlar soni va faolligi</p>`+
+      `<div class="adm-switch">
+        <button type="button" class="adm-switch-btn active" onclick="adminUsers('${esc(filter)}')">👥 Foydalanuvchilar (${list.length})</button>
+        <button type="button" class="adm-switch-btn" onclick="adminPayments('pending')">🧾 To‘lov cheklari</button>
+      </div>`+
+      (!hasCloud?`<div class="note" style="margin-top:0;margin-bottom:12px"><span class="note-ico">${ICO.info}</span><span>Bulut (Firebase) ulanmagan — faqat shu qurilmadagi profillar ko‘rinmoqda.</span></div>`:"")+
+      `<div class="prof-stats">
+        <div class="pstat">
+          <div class="pstat-label">Jami foydalanuvchi</div>
+          <div class="pstat-val"><span>👥</span><span>${loading&&!list.length?"...":list.length+" ta"}</span></div>
+        </div>
+        <div class="pstat">
+          <div class="pstat-label">Bugun faol (24s)</div>
+          <div class="pstat-val"><span style="color:var(--success)">●</span><span>${loading&&!list.length?"...":todayCnt+" ta"}</span></div>
+          ${onlineCnt?`<div class="adm-online-sub">${onlineCnt} ta hozir faol</div>`:""}
+        </div>
+        <div class="pstat">
+          <div class="pstat-label">7 kunda faol</div>
+          <div class="pstat-val"><span style="color:var(--primary-blue)">${ICO.clock}</span><span>${loading&&!list.length?"...":weekCnt+" ta"}</span></div>
+        </div>
+        <div class="pstat">
+          <div class="pstat-label">Ishlangan testlar</div>
+          <div class="pstat-val"><span style="color:var(--gold)">${ICO.trophy}</span><span>${loading&&!list.length?"...":totalTests+" ta"}</span></div>
+        </div>
+      </div>`+
+      `<div class="adm-search-row">
+        <input id="adm-user-search" class="field-input" type="search" placeholder="Ism, @taxallus yoki email qidirish..." value="${esc(query)}">
+        <button type="button" class="mini-btn" onclick="adminUsers('${esc(filter)}',document.getElementById('adm-user-search')?.value||'',true)">🔄 Yangilash</button>
+      </div>`+
+      `<div class="prof-tabs" style="margin-bottom:12px">
+        <button type="button" class="prof-tab ${filter==="all"?"active":""}" onclick="adminUsers('all',document.getElementById('adm-user-search')?.value||'')">Barchasi (${list.length})</button>
+        <button type="button" class="prof-tab ${filter==="today"?"active":""}" onclick="adminUsers('today',document.getElementById('adm-user-search')?.value||'')">Bugun (${todayCnt})</button>
+        <button type="button" class="prof-tab ${filter==="pro"?"active":""}" onclick="adminUsers('pro',document.getElementById('adm-user-search')?.value||'')">Pro+ (${proCnt})</button>
+        <button type="button" class="prof-tab ${filter==="tested"?"active":""}" onclick="adminUsers('tested',document.getElementById('adm-user-search')?.value||'')">Test (${testedCnt})</button>
+      </div>`+
+      `<div id="adm-users-list-wrap">${loading&&!list.length?`<div class="empty-box" style="padding:18px">⏳ Foydalanuvchilar yuklanmoqda...</div>`:renderAdminUsersList(list,filter,query)}</div>`;
+
+    const inp=document.getElementById("adm-user-search");
+    if(inp){
+      inp.addEventListener("input",()=>{
+        const wrap=document.getElementById("adm-users-list-wrap");
+        if(wrap)wrap.innerHTML=renderAdminUsersList(ADMIN_USERS_CACHE||list,filter,inp.value);
+      });
+    }
+  };
+
+  draw(ADMIN_USERS_CACHE||[],!ADMIN_USERS_CACHE||forceRefresh);
+  const fresh=await getAllUsers();
+  if(mySeq!==navSeq)return;
+  ADMIN_USERS_CACHE=fresh;
+  const curQ=document.getElementById("adm-user-search")?.value||query;
+  draw(fresh,false);
 }
 
 async function reviewOrder(id,status){
@@ -1515,6 +1728,10 @@ function profile(tab,notice="",noticeTone="ok"){
         ${isPro?`<div class="card-meta" style="margin-top:6px"><span class="pro-badge sm">✦ PRO PLUS</span><span>Yaltiroq xalqa · Barcha sinflar ochiq</span></div>`:""}
         <div class="card-meta" style="margin-top:6px">${hasCloud?`<span class="badge-best">Bulut sinxronizatsiyasi yoqilgan</span>`:`<span>Qurilmada saqlangan · Bulut (Firebase) keyin ulanadi</span>`}</div>
       </div>
+      ${isAdmin()?`<button type="button" class="admin-alert users" style="margin-bottom:0" onclick="adminUsers()">
+        <div><div style="font-weight:800;font-size:14.5px">👥 Admin paneli · Foydalanuvchilar</div><div style="font-size:12.5px;margin-top:2px">Jami foydalanuvchilar soni va faolligini ko‘rish</div></div>
+        <span class="admin-badge blue">Ochish</span>
+      </button>`:""}
       <button id="upd-p" class="btn upd-btn" onclick="checkUpdate('upd-p','upd-p-msg')">${ICO.refresh}<span>Yangilash (${verLabel()})</span></button>
       <div id="upd-p-msg" class="upd-msg"></div>
       <button class="btn btn-secondary" onclick="signOut()">${ICO.logout}<span>Boshqa akkauntga kirish / Chiqish</span></button>`;
