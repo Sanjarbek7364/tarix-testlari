@@ -23,8 +23,7 @@ jobs:
           packages: 'platform-tools'
       - name: Install required Android SDK (including preview channel)
         run: |
-          sdkmanager --list --channel=3
-          sdkmanager --channel=3 'platforms;android-37'
+          sdkmanager 'platforms;android-37.0'
       - run: npm ci
       - run: npm test
       - run: npx cap sync android
