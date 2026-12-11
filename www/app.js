@@ -386,16 +386,16 @@ function auth(prefillName=""){
     <div class="welcome-ico">${ICO.book}</div>
     <span class="welcome-tag">Tarix testlari</span>
     <h1 class="welcome-title">Profilga kirish</h1>
-    <p class="auth-sub">Ism yoki taxallusingizni kiriting va Google hisobingiz orqali kiring</p>
+    <p class="auth-sub">Tarix bilimlaringizni sinang. Davom etish uchun profilingizga kiring.</p>
     <div class="field">
       <label class="field-label" for="auth-name">Ism yoki taxallus</label>
-      <input id="auth-name" class="field-input" type="text" maxlength="32" placeholder="Masalan: Sanjarbek yoki @taxallus" value="${esc(prefillName)}">
+      <input id="auth-name" class="field-input" type="text" autocomplete="nickname" maxlength="32" placeholder="Ismingiz yoki taxallusingiz" value="${esc(prefillName)}">
       <div id="auth-err" class="field-err"></div>
     </div>
-    <button type="button" class="btn-google" onclick="openGoogleSheet()">${ICO.google}<span>Continue with Google</span></button>
+    <button type="button" class="btn-google" onclick="openGoogleSheet()">${ICO.google}<span>Profil orqali davom etish</span></button>
     <div class="auth-hint">Yangi foydalanuvchiga boshlang‘ich <b>+${CONFIG.startTokens??10} token</b> beriladi. Avvalgi ism va Google emailingizni kiritsangiz, saqlangan profilingiz tiklanadi.</div>
     <button id="upd-w" class="upd-link" onclick="checkUpdate('upd-w','upd-w-msg')">${ICO.refresh}<span>Yangilash (${verLabel()})</span></button>
-    <div id="upd-w-msg" class="upd-msg"></div>
+    <div id="upd-w-msg" class="upd-msg" role="status" aria-live="polite"></div>
   </div></div>`;
   const inp=document.getElementById("auth-name");
   if(inp)inp.addEventListener("input",()=>{const e=document.getElementById("auth-err");if(e)e.textContent=""});
@@ -1353,7 +1353,7 @@ function renderAdminUsersList(users,filter,query){
   if(filter==="today")list=list.filter(u=>u.updatedAt&&(now-u.updatedAt)<=86400000);
   else if(filter==="pro")list=list.filter(u=>isProPlus(u));
   else if(filter==="tested")list=list.filter(u=>u.tests>0);
-  if(q)list=list.filter(u=>u.name.toLowerCase().includes(q)||u.email.includes(q)||u.handle.toLowerCase().includes(q)||String(u.id).includes(q));
+  if(q)list=list.filter(u=>String(u.name||"").toLowerCase().includes(q)||String(u.email||"").toLowerCase().includes(q)||String(u.handle||"").toLowerCase().includes(q)||String(u.id).includes(q));
   const adminSet=new Set((CONFIG.payment?.adminEmails||[]).map(normEmail));
 
   if(!list.length){
