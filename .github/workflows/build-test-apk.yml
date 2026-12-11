@@ -18,8 +18,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-37'
+      - run: sdkmanager 'platforms;android-37' 'platform-tools'
       - run: npm ci
       - run: npm test
       - run: npx cap sync android
