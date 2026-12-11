@@ -4,7 +4,7 @@
   "description": "Papka tuzilishi: `www/` – tayyor veb-ilova (offline ishlaydi, PWA). - `www/data/books.js` – barcha savollar (yangi mavzu shu yerga qo'shiladi) - `www/data/config.js` – token narxlari, taymer (25 daq.), to'g'ri/xato tokenlar",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node scripts/check-release.cjs"
   },
   "keywords": [],
   "author": "",
