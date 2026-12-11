@@ -20,7 +20,11 @@ jobs:
           java-version: '21'
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-37'
+          packages: 'platform-tools'
+      - name: Install required Android SDK (including preview channel)
+        run: |
+          sdkmanager --list --channel=3
+          sdkmanager --channel=3 'platforms;android-37'
       - run: npm ci
       - run: npm test
       - run: npx cap sync android
