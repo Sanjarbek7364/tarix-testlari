@@ -134,14 +134,17 @@
       const notify = (msg) => { if (typeof onStatus === "function") onStatus(msg); };
       notify("Tekshirilmoqda...");
       const bust = "?t=" + Date.now();
+      const releaseRef = await fetchText("https://api.github.com/repos/Sanjarbek7364/tarix-testlari/commits/main" + bust, 15000).then(JSON.parse).then(x => x.sha);
+      if (!/^[a-f0-9]{40}$/.test(releaseRef || "")) throw new Error("Yangilanish manbasi noto‘g‘ri.");
+      const releaseBase = OTA_BASE.replace("/main/www", "/" + releaseRef + "/www");
       let remote;
       try {
-        const rawVer = await fetchText(OTA_BASE + "/version.json" + bust, 15000);
+        const rawVer = await fetchText(releaseBase + "/version.json" + bust, 15000);
         remote = JSON.parse(rawVer);
       } catch (e) {
         throw new Error("Internetga ulanib bo‘lmadi. Internetni tekshirib qayta urining.");
       }
-      if (!remote || !remote.version) {
+      if (!remote || !/^\d+\.\d+\.\d+$/.test(remote.version || "")) {
         throw new Error("Yangilanish ma’lumoti noto‘g‘ri.");
       }
       if (remote.minApkCode && remote.minApkCode > APK_CODE) {
@@ -154,10 +157,10 @@
 
       notify("Yangi versiya (v" + remote.version + ") yuklanmoqda...");
       const [style, config, books, app] = await Promise.all([
-        fetchText(OTA_BASE + "/style.css" + bust, 25000),
-        fetchText(OTA_BASE + "/data/config.js" + bust, 25000),
-        fetchText(OTA_BASE + "/data/books.js" + bust, 60000),
-        fetchText(OTA_BASE + "/app.js" + bust, 25000)
+        fetchText(releaseBase + "/style.css" + bust, 25000),
+        fetchText(releaseBase + "/data/config.js" + bust, 25000),
+        fetchText(releaseBase + "/data/books.js" + bust, 60000),
+        fetchText(releaseBase + "/app.js" + bust, 25000)
       ]);
 
       if (!style || !style.trim() || style.trim().startsWith("<")) {
