@@ -1,0 +1,186 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    function admin() {
+      return verified() && request.auth.token.email.lower() in [
+        'sanjarbek7364@gmail.com', 'd.habibullayev@gmail.com', 'dxabibilloyev@gmail.com'
+      ];
+    }
+    function owner(uid) { return verified() && request.auth.uid == uid; }
+    function identity(d, uid) {
+      return d.uid == uid && d.email is string && d.email.size() <= 254;
+    }
+    function ownIdentity(d, uid) {
+      return owner(uid) && identity(d, uid) && d.email == request.auth.token.email.lower();
+    }
+    function validId(id) { return id is string && id.matches('^[A-Za-z0-9_-]{1,128}$'); }
+    function boundedInt(n, low, high) { return n is int && n >= low && n <= high; }
+    function profile(d, uid) {
+      return identity(d, uid) && d.keys().hasOnly(['uid','email','name','handle','avatar','joinedYear','updatedAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.handle is string && d.handle.matches('^[a-z0-9_]{1,24}$')
+        && d.avatar is string && d.avatar.size() <= 300000
+        && boundedInt(d.joinedYear, 1900, 2100) && d.updatedAt == request.time;
+    }
+    function progress(d, uid) {
+      return identity(d, uid) && d.keys().hasOnly(['uid','email','practiceTokens','results','stats','unlocked','updatedAt'])
+        && boundedInt(d.practiceTokens, -1000000000, 1000000000)
+        && d.results is map && d.results.size() <= 2000
+        && d.unlocked is list && d.unlocked.size() <= 1000
+        && d.stats is map && d.stats.keys().hasOnly(['tests','right','answered'])
+        && boundedInt(d.stats.tests, 0, 10000000) && boundedInt(d.stats.right, 0, 1000000000)
+        && boundedInt(d.stats.answered, 0, 1000000000) && d.stats.right <= d.stats.answered
+        && d.updatedAt == request.time;
+    }
+    function validPack(d) {
+      return (d.packId == 'starter' && d.tokens == 50 && d.sum == 5000)
+        || (d.packId == 'standard' && d.tokens == 100 && d.sum == 10000)
+        || (d.packId == 'large' && d.tokens == 300 && d.sum == 20000);
+    }
+    function orderShape(d, id) {
+      return validId(id) && d.id == id && validId(d.uid) && identity(d, d.uid)
+        && d.keys().hasOnly(['id','uid','email','packId','tokens','sum','packLabel','userName','userHandle','userId','receipt','note','status','createdAt','reviewedAt','reviewedBy','rejectReason'])
+        && validPack(d) && d.packLabel is string && d.packLabel.size() <= 80
+        && d.userName is string && d.userName.size() <= 80
+        && d.userHandle is string && d.userHandle.size() <= 24
+        && d.userId is string && d.userId.size() <= 128
+        && d.receipt is string && d.receipt.size() > 0 && d.receipt.size() <= 750000
+        && d.receipt.matches('^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$')
+        && d.note is string && d.note.size() <= 500
+        && d.rejectReason is string && d.rejectReason.size() <= 500;
+    }
+    function migrationShape(d, uid) {
+      return identity(d, uid) && validId(uid)
+        && d.keys().hasOnly(['uid','email','claimedTokens','claimedProPlus','note','status','createdAt','reviewedAt','reviewedBy','awardedCredits','grantedProPlus','rejectReason'])
+        && boundedInt(d.claimedTokens, -1000000000, 1000000000) && d.claimedProPlus is bool
+        && d.note is string && d.note.size() <= 2000
+        && boundedInt(d.awardedCredits, 0, 1000000000) && d.grantedProPlus is bool
+        && d.rejectReason is string && d.rejectReason.size() <= 500;
+    }
+    function oldCredits(uid) {
+      return exists(/databases/$(database)/documents/wallets_v2/$(uid))
+        ? get(/databases/$(database)/documents/wallets_v2/$(uid)).data.purchasedCredits : 0;
+    }
+    function oldPro(uid) {
+      return exists(/databases/$(database)/documents/wallets_v2/$(uid))
+        ? get(/databases/$(database)/documents/wallets_v2/$(uid)).data.proPlus : false;
+    }
+    function eventShape(e, eventId) {
+      return e.keys().hasOnly(['eventId','kind','referenceId','uid','email','credits','proPlus','createdAt','reviewedBy'])
+        && e.eventId == eventId && validId(e.referenceId) && validId(e.uid) && identity(e, e.uid)
+        && boundedInt(e.credits, 0, 1000000000) && e.proPlus is bool
+        && e.createdAt == request.time && e.reviewedBy == request.auth.token.email.lower();
+    }
+    function approvedSource(e, eventId) {
+      return e.kind == 'order'
+        ? eventId == 'order_' + e.referenceId
+          && get(/databases/$(database)/documents/orders_v2/$(e.referenceId)).data.status == 'pending'
+          && getAfter(/databases/$(database)/documents/orders_v2/$(e.referenceId)).data.status == 'approved'
+          && getAfter(/databases/$(database)/documents/orders_v2/$(e.referenceId)).data.uid == e.uid
+          && getAfter(/databases/$(database)/documents/orders_v2/$(e.referenceId)).data.email == e.email
+          && getAfter(/databases/$(database)/documents/orders_v2/$(e.referenceId)).data.tokens == e.credits
+          && e.proPlus == false
+        : e.kind == 'migration' && eventId == 'migration_' + e.referenceId && e.referenceId == e.uid
+          && get(/databases/$(database)/documents/migration_requests_v2/$(e.referenceId)).data.status == 'pending'
+          && getAfter(/databases/$(database)/documents/migration_requests_v2/$(e.referenceId)).data.status == 'approved'
+          && getAfter(/databases/$(database)/documents/migration_requests_v2/$(e.referenceId)).data.email == e.email
+          && getAfter(/databases/$(database)/documents/migration_requests_v2/$(e.referenceId)).data.awardedCredits == e.credits
+          && getAfter(/databases/$(database)/documents/migration_requests_v2/$(e.referenceId)).data.grantedProPlus == e.proPlus;
+    }
+    function walletMatchesEvent(uid, eventId, e) {
+      let w = getAfter(/databases/$(database)/documents/wallets_v2/$(uid)).data;
+      return w.uid == uid && w.email == e.email && w.lastEventId == eventId
+        && w.purchasedCredits == oldCredits(uid) + e.credits
+        && w.proPlus == (oldPro(uid) || e.proPlus) && w.updatedAt == request.time;
+    }
+    function newEventMatches(eventId, uid, email, credits, proPlus) {
+      let e = getAfter(/databases/$(database)/documents/ledger_v2/$(eventId)).data;
+      return !exists(/databases/$(database)/documents/ledger_v2/$(eventId))
+        && e.uid == uid && e.email == email && e.credits == credits && e.proPlus == proPlus
+        && eventShape(e, eventId) && approvedSource(e, eventId) && walletMatchesEvent(uid, eventId, e);
+    }
+
+    match /profiles_v2/{uid} {
+      allow get: if owner(uid) || admin();
+      allow list: if admin();
+      allow create: if ownIdentity(request.resource.data, uid) && profile(request.resource.data, uid);
+      allow update: if ownIdentity(request.resource.data, uid) && profile(request.resource.data, uid)
+        && request.resource.data.uid == resource.data.uid && request.resource.data.email == resource.data.email;
+      allow delete: if false;
+    }
+    match /progress_v2/{uid} {
+      // Learning progress is self-reported and never authorizes a paid entitlement.
+      allow get: if owner(uid) || admin();
+      allow list: if admin();
+      allow create, update: if ownIdentity(request.resource.data, uid) && progress(request.resource.data, uid);
+      allow delete: if false;
+    }
+    match /orders_v2/{id} {
+      allow read: if verified() && (resource.data.uid == request.auth.uid || admin());
+      allow create: if ownIdentity(request.resource.data, request.resource.data.uid)
+        && orderShape(request.resource.data, id) && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time && request.resource.data.reviewedAt == null
+        && request.resource.data.reviewedBy == '' && request.resource.data.rejectReason == '';
+      allow update: if admin() && resource.data.status == 'pending' && orderShape(request.resource.data, id)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewedAt','reviewedBy','rejectReason'])
+        && request.resource.data.reviewedAt == request.time
+        && request.resource.data.reviewedBy == request.auth.token.email.lower()
+        && ((request.resource.data.status == 'rejected')
+          || (request.resource.data.status == 'approved' && request.resource.data.rejectReason == ''
+            && newEventMatches('order_' + id, resource.data.uid, resource.data.email, resource.data.tokens, false)));
+      allow delete: if false;
+    }
+    match /migration_requests_v2/{uid} {
+      allow read: if owner(uid) || admin();
+      allow create: if ownIdentity(request.resource.data, uid) && migrationShape(request.resource.data, uid)
+        && request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time
+        && request.resource.data.reviewedAt == null && request.resource.data.reviewedBy == ''
+        && request.resource.data.awardedCredits == 0 && request.resource.data.grantedProPlus == false
+        && request.resource.data.rejectReason == '';
+      allow update: if admin() && resource.data.status == 'pending' && migrationShape(request.resource.data, uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewedAt','reviewedBy','awardedCredits','grantedProPlus','rejectReason'])
+        && request.resource.data.reviewedAt == request.time && request.resource.data.reviewedBy == request.auth.token.email.lower()
+        && ((request.resource.data.status == 'rejected' && request.resource.data.awardedCredits == 0 && request.resource.data.grantedProPlus == false)
+          || (request.resource.data.status == 'approved' && request.resource.data.rejectReason == ''
+            && newEventMatches('migration_' + uid, uid, resource.data.email, request.resource.data.awardedCredits, request.resource.data.grantedProPlus)));
+      allow delete: if false;
+    }
+    match /wallets_v2/{uid} {
+      allow get: if owner(uid) || admin();
+      allow list: if admin();
+      allow create, update: if admin() && identity(request.resource.data, uid)
+        && request.resource.data.keys().hasOnly(['uid','email','purchasedCredits','proPlus','lastEventId','updatedAt'])
+        && boundedInt(request.resource.data.purchasedCredits, 0, 1000000000)
+        && request.resource.data.proPlus is bool && request.resource.data.updatedAt == request.time
+        && !exists(/databases/$(database)/documents/ledger_v2/$(request.resource.data.lastEventId))
+        && getAfter(/databases/$(database)/documents/ledger_v2/$(request.resource.data.lastEventId)).data.uid == uid
+        && eventShape(getAfter(/databases/$(database)/documents/ledger_v2/$(request.resource.data.lastEventId)).data, request.resource.data.lastEventId)
+        && approvedSource(getAfter(/databases/$(database)/documents/ledger_v2/$(request.resource.data.lastEventId)).data, request.resource.data.lastEventId)
+        && walletMatchesEvent(uid, request.resource.data.lastEventId, getAfter(/databases/$(database)/documents/ledger_v2/$(request.resource.data.lastEventId)).data);
+      allow delete: if false;
+    }
+    match /ledger_v2/{eventId} {
+      allow read: if verified() && (resource.data.uid == request.auth.uid || admin());
+      allow create: if admin() && eventShape(request.resource.data, eventId)
+        && approvedSource(request.resource.data, eventId)
+        && walletMatchesEvent(request.resource.data.uid, eventId, request.resource.data);
+      allow update, delete: if false;
+    }
+    // Freeze legacy inputs at the coordinated v2 cutover. No anonymous listing,
+    // legacy password-based writes, or client promotion of old balances/roles.
+    match /profiles/{email} {
+      allow get: if verified() && (email == request.auth.token.email.lower() || admin());
+      allow list: if admin();
+      allow write: if false;
+    }
+    match /orders/{id} {
+      allow read: if admin();
+      allow write: if false;
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

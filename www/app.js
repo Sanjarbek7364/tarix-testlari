@@ -1,8 +1,12 @@
 // ===== HOLAT VA PROFILLAR =====
 const STORE_KEY="tarix",PROFILES_KEY="tarix_profiles",ORDERS_KEY="tarix_orders";
-const defaultState=()=>({tokens:0,unlocked:[6],results:{},stats:{tests:0,right:0,answered:0},creditedOrders:[],user:null});
+const defaultState=()=>({schemaVersion:2,tokens:0,appliedPurchasedCredits:0,unlocked:[6],results:{},stats:{tests:0,right:0,answered:0},creditedOrders:[],updatedAt:0,legacyClaim:null,user:null});
 let S;try{S=JSON.parse(localStorage.getItem(STORE_KEY))}catch(e){}
+const legacyState=Boolean(S&&S.user&&S.schemaVersion!==2);
 S=Object.assign(defaultState(),S||{});
+if(legacyState)S.schemaVersion=1;
+S.tokens=Number.isSafeInteger(S.tokens)?S.tokens:0;
+S.appliedPurchasedCredits=Number.isSafeInteger(S.appliedPurchasedCredits)&&S.appliedPurchasedCredits>=0?S.appliedPurchasedCredits:0;
 S.unlocked=Array.isArray(S.unlocked)?S.unlocked:[6];
 S.results=S.results&&typeof S.results==="object"?S.results:{};
 S.stats=Object.assign({tests:0,right:0,answered:0},S.stats||{});
@@ -28,15 +32,19 @@ function syncLocalProfile(){
     role:S.user.role,
     email:key,
     avatar:safeAvatarSrc(S.user.avatar),
-    plan:isProPlus(S.user)?"pro_plus":"standard",
+    plan:S.schemaVersion!==2?(S.user.plan||PROFILES[key]?.plan||"standard"):(isProPlus(S.user)?"pro_plus":"standard"),
     passHash:S.user.passHash||(PROFILES[key]&&PROFILES[key].passHash)||"",
     joinedYear:S.user.joinedYear,
+    schemaVersion:S.schemaVersion,
     tokens:S.tokens,
+    appliedPurchasedCredits:S.appliedPurchasedCredits,
+    legacyClaim:S.legacyClaim,
+    uid:S.user.uid||"",
     unlocked:[...S.unlocked],
     results:{...S.results},
     stats:{...S.stats},
     creditedOrders:[...(S.creditedOrders||[])],
-    updatedAt:Date.now()
+    updatedAt:S.updatedAt||0
   };
   try{localStorage.setItem(PROFILES_KEY,JSON.stringify(PROFILES))}catch(e){}
 }
@@ -53,173 +61,149 @@ function upsertLocalOrder(ord){
   if(idx>=0)list[idx]=ord;else list.unshift(ord);
   return saveLocalOrders(list);
 }
-let ORDER_SYNC_ERROR="";
+let ORDER_SYNC_ERROR="",CLOUD_ERROR="",CLOUD_STATUS="local",CLOUD_READY_UID="";
+let AUTH_CONFIGURATION={available:false,configured:false},walletSnapshot=null,migrationSnapshot=null;
+let authGeneration=0,cloudWriteTask=null,cloudWriteQueued=false,identitySetupTask=null;
 const validOrderId=id=>typeof id==="string"&&/^[A-Za-z0-9_-]{1,100}$/.test(id);
-async function fetchCloud(url,options={}){
-  const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),15000);
-  try{
-    const res=await fetch(url,{...options,signal:controller.signal});
-    if(!res.ok){
-      const error=new Error(res.status===403||res.status===401
-        ?"Server so‘rovni qabul qilmadi. Qayta kirib, yana urinib ko‘ring."
-        :"Server bilan bog‘lanib bo‘lmadi ("+res.status+"). Qayta urinib ko‘ring.");
-      error.status=res.status;
-      throw error;
-    }
-    return res;
-  }catch(error){
-    if(error.name==="AbortError")throw new Error("Serverdan javob kelmadi. Internetni tekshirib, qayta urinib ko‘ring.");
-    throw error;
-  }finally{clearTimeout(timeout)}
+const verifiedSession=()=>{
+  const session=window.TarixAuth?.getSession();
+  return session&&S.user&&normEmail(session.email)===normEmail(S.user.email)?session:null;
+};
+const cloudReady=()=>Boolean(verifiedSession()&&CLOUD_READY_UID===verifiedSession().uid&&window.TarixCloud);
+function persistLocal(){
+  syncLocalProfile();
+  try{localStorage.setItem(STORE_KEY,JSON.stringify(S))}catch(e){}
+}
+function requireCloud(){
+  if(!verifiedSession())throw new Error("Bu amal uchun Google hisobingiz bilan kiring.");
+  if(!cloudReady())throw new Error(CLOUD_ERROR||"Bulutga ulanish yakunlanmadi. Hisob bo‘limidan qayta ulang.");
+  return window.TarixCloud;
+}
+function accountStillCurrent(uid,email){
+  const session=verifiedSession();
+  return Boolean(session&&session.uid===uid&&normEmail(S.user.email)===email);
+}
+function syncStatusText(){
+  if(!verifiedSession())return "Qurilmada saqlangan · Google hisob ulanmagan";
+  if(CLOUD_STATUS==="syncing"||CLOUD_STATUS==="loading")return "Bulut bilan sinxronlanmoqda…";
+  if(CLOUD_STATUS==="synced")return "Google hisob tasdiqlangan · Bulutga saqlandi";
+  return CLOUD_ERROR||"Qurilmada saqlangan · Internet bo‘lganda qayta ulang";
+}
+function repaintSyncStatus(){
+  const label=document.getElementById("cloud-status");
+  if(label)label.textContent=syncStatusText();
 }
 async function cloudPushOrder(ord){
-  const fb=CONFIG.firebase;
-  if(!fb||!fb.projectId||!fb.apiKey)throw new Error("Chek yuborish xizmati hozircha ulanmagan.");
-  if(!ord||!validOrderId(ord.id))throw new Error("Chek ma’lumoti noto‘g‘ri.");
-  const docUrl=`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(fb.projectId)}/databases/(default)/documents/orders/${encodeURIComponent(ord.id)}?key=${encodeURIComponent(fb.apiKey)}`;
-  const pending=(ord.status||"pending")==="pending";
-  const readCurrent=async()=>{
-    const res=await fetchCloud(docUrl,{cache:"no-store"});
-    const document=await res.json();
-    const raw=document?.fields?.json?.stringValue;
-    let current;try{current=JSON.parse(raw)}catch(e){}
-    if(!current||current.id!==ord.id||normEmail(current.email)!==normEmail(ord.email))throw new Error("Chek ma’lumotlari mos kelmadi.");
-    return {...current,cloudUpdateTime:document.updateTime||"",deliveryState:"sent"};
-  };
-  let updateTime=ord.cloudUpdateTime||"";
-  if(!pending&&!updateTime){
-    const current=await readCurrent();
-    if(current.status!=="pending"||!current.cloudUpdateTime)throw new Error("Bu chek allaqachon ko‘rib chiqilgan. Ro‘yxatni yangilang.");
-    updateTime=current.cloudUpdateTime;
-  }
-  const {deliveryState,cloudUpdateTime,...remoteOrder}=ord;
-  const payload={fields:{json:{stringValue:JSON.stringify(remoteOrder)},email:{stringValue:ord.email||""},status:{stringValue:ord.status||"pending"},createdAt:{integerValue:String(ord.createdAt||Date.now())}}};
-  const precondition=pending?"&currentDocument.exists=false":"&currentDocument.updateTime="+encodeURIComponent(updateTime);
-  try{
-    await fetchCloud(docUrl+precondition,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
-  }catch(error){
-    if(!pending||![409,412].includes(error.status))throw error;
-    // A lost response must not turn a completed payment back into a pending one.
-    const current=await readCurrent();
-    if(!["pending","approved","rejected"].includes(current.status)||
-      ["tokens","sum","createdAt","receipt"].some(key=>current[key]!==ord[key]))throw new Error("Bu chek raqami boshqa to‘lovga tegishli. Qayta yuborilmadi.");
-    Object.assign(ord,current);
-  }
+  const cloud=requireCloud(),session=verifiedSession(),email=normEmail(S.user.email);
+  if(!ord||!validOrderId(ord.id)||normEmail(ord.email)!==email||(ord.status||"pending")!=="pending")throw new Error("Chek ma’lumoti yoki hisob mos kelmadi.");
+  const pack=(CONFIG.packs||[]).find(p=>p.tokens===ord.tokens&&p.sum===ord.sum);
+  if(!pack)throw new Error("Tanlangan paket topilmadi.");
+  const current=await cloud.submitOrder({...ord,packId:pack.id||ord.packId});
+  if(!accountStillCurrent(session.uid,email))throw new Error("Hisob o‘zgardi. Amalni qayta bajaring.");
+  Object.assign(ord,current,{deliveryState:"sent"});
   return true;
 }
 async function cloudFetchOrders(){
-  const fb=CONFIG.firebase;
   ORDER_SYNC_ERROR="";
-  if(!fb||!fb.projectId||!fb.apiKey)return [];
-  const list=[],seenTokens=new Set();
-  let token="";
+  if(!cloudReady())return [];
+  const session=verifiedSession(),email=normEmail(S.user.email);
   try{
-    do{
-      const url=`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(fb.projectId)}/databases/(default)/documents/orders?pageSize=100${token?"&pageToken="+encodeURIComponent(token):""}&key=${encodeURIComponent(fb.apiKey)}`;
-      const res=await fetchCloud(url,{cache:"no-store"});
-      const data=await res.json();
-      (Array.isArray(data.documents)?data.documents:[]).forEach(d=>{
-        const raw=d&&d.fields&&d.fields.json&&d.fields.json.stringValue;
-        try{const o=raw?JSON.parse(raw):null;if(o&&validOrderId(o.id))list.push({...o,deliveryState:"sent",cloudUpdateTime:d.updateTime||""})}catch(e){}
-      });
-      token=data.nextPageToken||"";
-      if(token&&seenTokens.has(token))throw new Error("Cheklar ro‘yxatini to‘liq yuklab bo‘lmadi.");
-      seenTokens.add(token);
-    }while(token);
-    return list;
-  }catch(e){ORDER_SYNC_ERROR="Cheklar yangilanmadi. Internetni tekshirib, qayta urinib ko‘ring. Hozir saqlangan ma’lumotlar ko‘rsatilmoqda.";return []}
+    const list=await window.TarixCloud.listOrders();
+    if(!accountStillCurrent(session.uid,email))return [];
+    return list.filter(o=>o&&validOrderId(o.id)).map(o=>({...o,deliveryState:"sent"}));
+  }catch(e){ORDER_SYNC_ERROR=e.message||"Cheklar yangilanmadi. Saqlangan ma’lumotlar ko‘rsatilmoqda.";return []}
 }
 async function getOrders(emailFilter=""){
-  const local=loadLocalOrders();
+  if(!S.user)return [];
+  const email=normEmail(S.user.email),session=verifiedSession(),admin=isAdmin();
+  const local=loadLocalOrders().filter(o=>o&&normEmail(o.email)===email);
   const remote=await cloudFetchOrders();
+  if(!S.user||normEmail(S.user.email)!==email||(session&&!accountStillCurrent(session.uid,email)))return [];
   const map=new Map();
-  local.forEach(o=>{if(o&&validOrderId(o.id))map.set(o.id,o)});
+  local.forEach(o=>{if(validOrderId(o.id))map.set(o.id,o)});
   remote.forEach(o=>{
-    if(!o||!validOrderId(o.id))return;
+    if(!o||!validOrderId(o.id)||(!admin&&normEmail(o.email)!==email))return;
     const prev=map.get(o.id);
-    if(!prev||(o.reviewedAt||0)>=(prev.reviewedAt||0)){map.set(o.id,o);upsertLocalOrder(o)}
+    if(!prev||(o.reviewedAt||0)>=(prev.reviewedAt||0)){
+      map.set(o.id,o);
+      // Do not leave other people's receipt images in a shared device cache.
+      if(normEmail(o.email)===email)upsertLocalOrder(o);
+    }
   });
   let list=[...map.values()].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
   if(emailFilter){const em=normEmail(emailFilter);list=list.filter(o=>normEmail(o.email)===em)}
   return list;
 }
-function reconcileApprovedOrders(orders){
-  if(!S.user||!S.user.email)return 0;
-  const em=normEmail(S.user.email);
-  S.creditedOrders=Array.isArray(S.creditedOrders)?S.creditedOrders:[];
-  let added=0;
-  (orders||loadLocalOrders()).forEach(o=>{
-    const amount=o&&Number(o.tokens);
-    if(o&&validOrderId(o.id)&&normEmail(o.email)===em&&o.status==="approved"&&Number.isSafeInteger(amount)&&amount>0&&Number.isSafeInteger(Number(S.tokens)+amount)&&!S.creditedOrders.includes(o.id)){
-      S.tokens=Number(S.tokens)+amount;
-      S.creditedOrders.push(o.id);
-      added+=amount;
-    }
-  });
-  if(added>0)save();
-  return added;
+function reconcileApprovedOrders(){
+  // Legacy receipt JSON is not an authority for paid credits. Only getWallet()
+  // can change the applied purchased-credit total after a verified request.
+  return 0;
 }
-
-async function cloudPushProfile(){
-  const fb=CONFIG.firebase;
-  if(!fb||!fb.projectId||!fb.apiKey||!S.user||!S.user.email)return;
-  const key=normEmail(S.user.email);
-  const docUrl=`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(fb.projectId)}/databases/(default)/documents/profiles/${encodeURIComponent(key)}?key=${encodeURIComponent(fb.apiKey)}`;
-  const payload={fields:{json:{stringValue:JSON.stringify(PROFILES[key])}}};
-  try{await fetch(docUrl,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)})}catch(e){}
-}
-
-async function cloudPullProfile(email){
-  const fb=CONFIG.firebase;
-  if(!fb||!fb.projectId||!fb.apiKey)return null;
-  const key=normEmail(email);
-  const docUrl=`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(fb.projectId)}/databases/(default)/documents/profiles/${encodeURIComponent(key)}?key=${encodeURIComponent(fb.apiKey)}`;
+async function syncPurchasedCredits(){
+  if(!cloudReady())return 0;
+  const session=verifiedSession(),email=normEmail(S.user.email);
   try{
-    const res=await fetch(docUrl,{cache:"no-store"});
-    if(!res.ok)return null;
-    const data=await res.json();
-    const raw=data&&data.fields&&data.fields.json&&data.fields.json.stringValue;
-    return raw?JSON.parse(raw):null;
-  }catch(e){return null}
+    const wallet=await window.TarixCloud.getWallet();
+    if(!accountStillCurrent(session.uid,email))return 0;
+    const total=wallet?.purchasedCredits;
+    if(wallet?.uid!==session.uid||!Number.isSafeInteger(total)||total<0)throw new Error("Token hisobini tekshirib bo‘lmadi.");
+    if(total<S.appliedPurchasedCredits)return 0;
+    const added=total-S.appliedPurchasedCredits;
+    if(!Number.isSafeInteger(S.tokens+added))throw new Error("Token hisobi noto‘g‘ri.");
+    walletSnapshot=wallet;
+    S.tokens+=added;
+    S.appliedPurchasedCredits=total;
+    persistLocal();
+    return added;
+  }catch(e){if(accountStillCurrent(session.uid,email)){CLOUD_STATUS="error";CLOUD_ERROR=e.message||"Token hisobini yangilab bo‘lmadi.";repaintSyncStatus()}return 0}
 }
-
-async function cloudFetchProfiles(){
-  const fb=CONFIG.firebase;
-  if(!fb||!fb.projectId||!fb.apiKey)return [];
-  const list=[];
-  let token="";
-  for(let page=0;page<10;page++){
-    const url=`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(fb.projectId)}/databases/(default)/documents/profiles?pageSize=100${token?"&pageToken="+encodeURIComponent(token):""}&key=${encodeURIComponent(fb.apiKey)}`;
-    try{
-      const res=await fetch(url,{cache:"no-store"});
-      if(!res.ok)break;
-      const data=await res.json();
-      (data.documents||[]).forEach(d=>{
-        const raw=d&&d.fields&&d.fields.json&&d.fields.json.stringValue;
-        try{if(raw){const o=JSON.parse(raw);if(o&&o.email)list.push(o)}}catch(e){}
-      });
-      token=data.nextPageToken||"";
-      if(!token)break;
-    }catch(e){break}
+async function cloudPushProfile(){
+  if(!cloudReady())return;
+  cloudWriteQueued=true;
+  if(cloudWriteTask)return cloudWriteTask;
+  const task=(async()=>{
+    while(cloudWriteQueued&&cloudReady()){
+      cloudWriteQueued=false;
+      const session=verifiedSession(),email=normEmail(S.user.email),generation=authGeneration;
+      const profile={name:S.user.name,handle:S.user.handle,avatar:safeAvatarSrc(S.user.avatar),joinedYear:S.user.joinedYear};
+      const progress={practiceTokens:S.tokens-S.appliedPurchasedCredits,results:{...S.results},stats:{...S.stats},unlocked:[...S.unlocked]};
+      CLOUD_STATUS="syncing";repaintSyncStatus();
+      try{
+        await window.TarixCloud.saveProfile(profile);
+        if(generation!==authGeneration||!accountStillCurrent(session.uid,email))return;
+        await window.TarixCloud.saveProgress(progress);
+        if(generation!==authGeneration||!accountStillCurrent(session.uid,email))return;
+        CLOUD_STATUS="synced";CLOUD_ERROR="";
+      }catch(e){
+        if(generation===authGeneration&&accountStillCurrent(session.uid,email)){CLOUD_STATUS="error";CLOUD_ERROR=e.message||"Bulutga saqlanmadi. Ma’lumotlar qurilmada saqlangan.";cloudWriteQueued=false}
+        else return;
+      }
+      repaintSyncStatus();
+    }
+  })();
+  cloudWriteTask=task;
+  try{await task}finally{
+    if(cloudWriteTask===task){cloudWriteTask=null;if(cloudWriteQueued&&cloudReady())await cloudPushProfile()}
   }
-  return list;
+}
+async function cloudPullProfile(){
+  return cloudReady()?window.TarixCloud.getProfile():null;
+}
+async function cloudFetchProfiles(){
+  if(!isAdmin()||!cloudReady())return [];
+  const session=verifiedSession(),email=normEmail(S.user.email),generation=authGeneration;
+  try{
+    const rows=await window.TarixCloud.listUsers();
+    return generation===authGeneration&&accountStillCurrent(session.uid,email)&&isAdmin()?rows:[];
+  }catch(e){if(generation===authGeneration&&accountStillCurrent(session.uid,email)){CLOUD_STATUS="error";CLOUD_ERROR=e.message}return []}
 }
 
 async function getAllUsers(){
+  if(!isAdmin()||!cloudReady())return [];
+  const session=verifiedSession(),email=normEmail(S.user.email),generation=authGeneration;
   const remote=await cloudFetchProfiles();
-  const map=new Map();
-  Object.values(PROFILES||{}).forEach(p=>{
-    if(!p||!p.email)return;
-    const k=normEmail(p.email);
-    map.set(k,p);
-  });
-  remote.forEach(p=>{
-    if(!p||!p.email)return;
-    const k=normEmail(p.email);
-    const prev=map.get(k);
-    if(!prev||(p.updatedAt||0)>=(prev.updatedAt||0))map.set(k,p);
-  });
+  if(generation!==authGeneration||!accountStillCurrent(session.uid,email)||!isAdmin())return [];
+  const map=new Map(remote.filter(p=>p&&p.email).map(p=>[normEmail(p.email),p]));
   const users=[...map.values()].map(p=>({
     id:p.id||makeId(p.email),
     name:p.name||"Foydalanuvchi",
@@ -227,8 +211,8 @@ async function getAllUsers(){
     role:p.role||"Tarix o‘quvchisi",
     email:normEmail(p.email),
     avatar:safeAvatarSrc(p.avatar),
-    plan:p.plan||"",
-    tokens:Number(p.tokens)||0,
+    plan:p.plan==="pro_plus"||(CONFIG.proPlusEmails||[]).map(normEmail).includes(normEmail(p.email))?"pro_plus":"standard",
+    tokens:Number(p.tokens??p.practiceTokens)||0,
     tests:Number(p.stats&&p.stats.tests)||Object.keys(p.results||{}).length||0,
     right:Number(p.stats&&p.stats.right)||0,
     answered:Number(p.stats&&p.stats.answered)||0,
@@ -240,24 +224,24 @@ async function getAllUsers(){
 }
 
 const save=()=>{
-  syncLocalProfile();
-  try{localStorage.setItem(STORE_KEY,JSON.stringify(S))}catch(e){}
+  S.updatedAt=Date.now();
+  persistLocal();
   cloudPushProfile();
 };
 
 const app=document.getElementById("app");
 let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home",allowBrowserBack=false,navSeq=0,lastPresencePing=0,ADMIN_USERS_CACHE=null;
-const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.10.0");
+const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"2.0.0");
 const isSingleGrade=g=>Number(g)===6;
 const isProPlus=uOrEmail=>{
   const u=typeof uOrEmail==="string"?{email:uOrEmail}:(uOrEmail||S.user);
-  if(!u||!u.email)return false;
-  const em=normEmail(u.email);
-  if(Array.isArray(CONFIG.proPlusEmails)&&CONFIG.proPlusEmails.map(normEmail).includes(em))return true;
-  return u.plan==="pro_plus"||Boolean(PROFILES[em]&&PROFILES[em].plan==="pro_plus");
+  const session=verifiedSession();
+  if(!session||!u||normEmail(u.email)!==session.email)return false;
+  return session.proPlus===true||Boolean(walletSnapshot&&walletSnapshot.uid===session.uid&&walletSnapshot.proPlus===true)||
+    Boolean(Array.isArray(CONFIG.proPlusEmails)&&CONFIG.proPlusEmails.map(normEmail).includes(session.email));
 };
-const isFreeUser=()=>isProPlus()||Boolean(S.user&&Array.isArray(CONFIG.freeEmails)&&CONFIG.freeEmails.map(normEmail).includes(normEmail(S.user.email)));
-const isAdmin=()=>Boolean(S.user&&Array.isArray(CONFIG.payment?.adminEmails)&&CONFIG.payment.adminEmails.map(normEmail).includes(normEmail(S.user.email)));
+const isFreeUser=()=>isProPlus();
+const isAdmin=()=>Boolean(verifiedSession()&&window.TarixAuth?.isAdmin());
 const specialMap=()=>typeof SPECIAL!=="undefined"&&Array.isArray(SPECIAL)?SPECIAL:[];
 const getBook=id=>BOOKS[id]||specialMap().find(x=>x.id===id)||null;
 const isSpecialId=id=>typeof id==="string"&&id.startsWith("sp-");
@@ -436,6 +420,171 @@ async function checkUpdate(btnId,msgId){
 }
 
 // ===== KIRISH / ILOVA PROFILI =====
+function safeLearning(input={}){
+  const results={};
+  for(const [key,value] of Object.entries(input.results||{}).slice(0,2000)){
+    if(!/^[A-Za-z0-9_-]{1,100}$/.test(key)||["__proto__","constructor","prototype"].includes(key))continue;
+    const match=String(value).match(/^(\d{1,6})\/(\d{1,6})$/);
+    if(match&&Number(match[2])>0&&Number(match[1])<=Number(match[2]))results[key]=match[1]+"/"+match[2];
+  }
+  const count=x=>Number.isSafeInteger(Number(x))&&Number(x)>=0&&Number(x)<=1000000000?Number(x):0;
+  const answered=count(input.stats?.answered),right=Math.min(answered,count(input.stats?.right));
+  const unlocked=[...new Set([6,...(Array.isArray(input.unlocked)?input.unlocked:[])])].filter(v=>Number.isInteger(v)&&v>=6&&v<=11||typeof v==="string"&&/^(sp-|mix-)[A-Za-z0-9_-]{1,80}$/.test(v)).slice(0,1000);
+  const amount=Number(input.practiceTokens??input.tokens??0);
+  return {practiceTokens:Number.isSafeInteger(amount)&&Math.abs(amount)<=1000000000?amount:0,results,unlocked,stats:{tests:count(input.stats?.tests),right,answered}};
+}
+function mergeLearning(first,second){
+  const a=safeLearning(first),b=safeLearning(second),results={...a.results};
+  for(const [key,value] of Object.entries(b.results)){
+    const [right,total]=value.split("/").map(Number),old=results[key]?.split("/").map(Number);
+    if(!old||right*old[1]>old[0]*total)results[key]=value;
+  }
+  return {results,unlocked:[...new Set([...a.unlocked,...b.unlocked])],stats:{tests:Math.max(a.stats.tests,b.stats.tests),right:Math.max(a.stats.right,b.stats.right),answered:Math.max(a.stats.answered,b.stats.answered)}};
+}
+async function initializeIdentity(){
+  if(!window.TarixAuth||!window.TarixCloud)return;
+  try{
+    AUTH_CONFIGURATION=await window.TarixAuth.getConfiguration();
+    const enabled=AUTH_CONFIGURATION.configured===true&&AUTH_CONFIGURATION.projectId===CONFIG.firebase?.projectId;
+    window.TarixAuth.configure({enabled,projectId:CONFIG.firebase?.projectId||"",adminEmails:CONFIG.payment?.adminEmails||[]});
+    window.TarixCloud.configure({enabled,projectId:CONFIG.firebase?.projectId||"",apiKey:CONFIG.firebase?.apiKey||"",auth:window.TarixAuth});
+    if(!enabled)return;
+    const generation=authGeneration,sequence=navSeq;
+    const session=await window.TarixAuth.restore();
+    if(!session||generation!==authGeneration)return;
+    if(S.user&&normEmail(S.user.email)!==session.email){await window.TarixAuth.signOut();return}
+    await adoptGoogleSession(session,generation);
+    if(generation===authGeneration&&sequence===navSeq){navTab==="profile"?profile(profTab):home()}
+  }catch(e){CLOUD_STATUS="error";CLOUD_ERROR=e.message||"Google hisobini tiklab bo‘lmadi.";repaintSyncStatus()}
+}
+async function adoptGoogleSession(session,generation){
+  CLOUD_READY_UID="";cloudWriteQueued=false;
+  if(cloudWriteTask)await cloudWriteTask;
+  if(generation!==authGeneration||window.TarixAuth?.getSession()?.uid!==session.uid)return;
+  syncLocalProfile();
+  const email=normEmail(session.email),existing=PROFILES[email]||null;
+  const prior=existing?safeLearning(existing):safeLearning({tokens:CONFIG.startTokens??10});
+  const legacy=Boolean(existing&&existing.schemaVersion!==2);
+  S=Object.assign(defaultState(),prior,{tokens:legacy?0:prior.practiceTokens,updatedAt:existing?.updatedAt||0,
+    appliedPurchasedCredits:legacy?0:(existing?.appliedPurchasedCredits||0),legacyClaim:existing?.legacyClaim||null});
+  delete S.practiceTokens;
+  if(legacy)S.legacyClaim={claimedTokens:prior.practiceTokens,claimedProPlus:existing.plan==="pro_plus",source:"previous-local-profile"};
+  S.user={uid:session.uid,id:existing?.id||makeId(email),email,name:existing?.name||session.displayName||"Foydalanuvchi",
+    handle:existing?.handle||makeHandle(existing?.name||session.displayName),role:existing?.role||"Tarix o‘quvchisi",
+    avatar:safeAvatarSrc(existing?.avatar),joinedYear:existing?.joinedYear||new Date().getFullYear(),passHash:existing?.passHash||"",plan:"standard"};
+  CLOUD_READY_UID="";walletSnapshot=null;migrationSnapshot=null;CLOUD_STATUS="loading";CLOUD_ERROR="";
+  persistLocal();repaintSyncStatus();
+  try{
+    const [remote,progress,wallet,migration]=await Promise.all([
+      window.TarixCloud.getProfile(),window.TarixCloud.getProgress(),window.TarixCloud.getWallet(),window.TarixCloud.getMigration()
+    ]);
+    if(generation!==authGeneration||!accountStillCurrent(session.uid,email))return;
+    if(!remote){
+      const old=await window.TarixCloud.getLegacyProfile();
+      if(generation!==authGeneration||!accountStillCurrent(session.uid,email))return;
+      if(old){
+        Object.assign(S,mergeLearning(S,old));
+        if(!S.legacyClaim)S.legacyClaim={claimedTokens:old.claimedTokens||0,claimedProPlus:old.claimedProPlus===true,source:"previous-cloud-profile"};
+        if(!existing){S.tokens=0;S.user.name=old.name||S.user.name;S.user.handle=old.handle||S.user.handle;S.user.avatar=safeAvatarSrc(old.avatar)}
+      }
+    }else if(!existing||(remote.updatedAt||0)>(existing.updatedAt||0)){
+      Object.assign(S.user,{name:remote.name,handle:remote.handle,avatar:safeAvatarSrc(remote.avatar),joinedYear:remote.joinedYear});
+    }
+    let net=S.tokens-S.appliedPurchasedCredits;
+    if(progress){
+      if(!existing||legacy||(progress.updatedAt||0)>(existing.updatedAt||0))net=safeLearning(progress).practiceTokens;
+      Object.assign(S,mergeLearning(S,progress));
+      S.updatedAt=Math.max(S.updatedAt,progress.updatedAt||0);
+    }
+    if(wallet.uid!==session.uid||!Number.isSafeInteger(wallet.purchasedCredits)||wallet.purchasedCredits<0)throw new Error("Token hisobini tekshirib bo‘lmadi.");
+    S.tokens=net+wallet.purchasedCredits;S.appliedPurchasedCredits=wallet.purchasedCredits;
+    walletSnapshot=wallet;migrationSnapshot=migration;CLOUD_READY_UID=session.uid;
+    persistLocal();await cloudPushProfile();
+  }catch(e){
+    if(generation!==authGeneration||!accountStillCurrent(session.uid,email))return;
+    CLOUD_STATUS="error";CLOUD_ERROR=e.message||"Bulutga ulanib bo‘lmadi. Profil qurilmada saqlangan.";persistLocal();repaintSyncStatus();
+  }
+}
+async function connectGoogle(button){
+  if(button){button.disabled=true;button.textContent="Google hisobi ochilmoqda…"}
+  const sequence=navSeq;
+  try{
+    if(identitySetupTask)await identitySetupTask;
+    if(!AUTH_CONFIGURATION.configured||AUTH_CONFIGURATION.projectId!==CONFIG.firebase?.projectId)throw new Error("Bu APK uchun Google kirishi hali sozlanmagan. Hozir qurilmadagi profil bilan mashq qilishingiz mumkin.");
+    const generation=++authGeneration;
+    CLOUD_READY_UID="";walletSnapshot=null;ADMIN_USERS_CACHE=null;
+    const session=await window.TarixAuth.signIn();
+    if(generation!==authGeneration)return;
+    await adoptGoogleSession(session,generation);
+    if(generation===authGeneration&&sequence===navSeq){closeModal();home()}
+  }catch(e){
+    const target=document.getElementById("auth-err");
+    if(target)target.textContent=e.message;else showModal({title:"Google hisobiga kirish",message:e.message||"Hisobga kirib bo‘lmadi."});
+  }finally{if(button){button.disabled=false;button.textContent="Google orqali kirish"}}
+}
+async function retryCloudConnection(button){
+  if(!verifiedSession()){connectGoogle(button);return}
+  if(button){button.disabled=true;button.textContent="Ulanmoqda…"}
+  const generation=authGeneration,sequence=navSeq,session=verifiedSession();
+  await adoptGoogleSession(session,generation);
+  if(generation===authGeneration&&sequence===navSeq)profile("account");
+}
+function backupPayload(){
+  if(!S.user)throw new Error("Avval profilingizga kiring.");
+  const learning=safeLearning({...S,practiceTokens:S.schemaVersion===2?S.tokens-S.appliedPurchasedCredits:0});
+  return {format:"tarix-testlari-backup",version:2,exportedAt:new Date().toISOString(),
+    profile:{email:normEmail(S.user.email),name:S.user.name,handle:S.user.handle,avatar:safeAvatarSrc(S.user.avatar),joinedYear:S.user.joinedYear},
+    learning,legacyClaim:S.legacyClaim||(S.schemaVersion!==2?{claimedTokens:S.tokens,claimedProPlus:S.user.plan==="pro_plus",source:"backup"}:null)};
+}
+async function exportBackup(){
+  try{
+    const content=JSON.stringify(backupPayload(),null,2);
+    const cap=window.Capacitor;
+    if(cap?.isNativePlatform?.()&&cap.isPluginAvailable?.("TarixBackup")){
+      const plugin=cap.Plugins?.TarixBackup||cap.registerPlugin?.("TarixBackup");
+      await plugin.saveBackup({contents:content});
+      profile("account","Zaxira fayli saqlandi.");return;
+    }
+    const blob=new Blob([content],{type:"application/json"});
+    const file=typeof File==="function"?new File([blob],"Tarix-testlari-zaxira.json",{type:"application/json"}):null;
+    if(file&&navigator.canShare?.({files:[file]})&&navigator.share){await navigator.share({files:[file],title:"Tarix testlari zaxirasi"});return}
+    const link=document.createElement("a"),url=URL.createObjectURL(blob);
+    link.href=url;link.download="Tarix-testlari-zaxira.json";document.body.appendChild(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }catch(e){if(e.name!=="AbortError"&&e.code!=="backup/cancelled")showModal({title:"Zaxira saqlanmadi",message:e.message||"Faylni saqlab bo‘lmadi."})}
+}
+function importBackupData(data){
+  if(!S.user||!data||data.format!=="tarix-testlari-backup"||data.version!==2||normEmail(data.profile?.email)!==normEmail(S.user.email))throw new Error("Zaxira fayli joriy profilingizga tegishli emas.");
+  const learning=safeLearning(data.learning);
+  Object.assign(S,mergeLearning(S,learning));
+  // Import merges learning history. It never changes current token balances,
+  // paid entitlements, credentials, account identity or server review status.
+  if(!S.legacyClaim&&data.legacyClaim&&typeof data.legacyClaim==="object"){
+    const amount=Number(data.legacyClaim.claimedTokens);
+    if(Number.isSafeInteger(amount)&&Math.abs(amount)<=1000000000)S.legacyClaim={claimedTokens:amount,claimedProPlus:data.legacyClaim.claimedProPlus===true,source:"imported-backup"};
+  }
+  save();
+}
+async function importBackup(input){
+  const file=input?.files?.[0];if(!file)return;
+  try{
+    if(file.size>3000000)throw new Error("Zaxira fayli juda katta.");
+    const data=JSON.parse(await file.text());importBackupData(data);
+    profile("account","Natijalar va ochilgan bo‘limlar zaxiradan tiklandi.");
+  }catch(e){showModal({title:"Zaxira tiklanmadi",message:e.message||"Fayl formati noto‘g‘ri."})}
+  finally{if(input)input.value=""}
+}
+async function requestLegacyMigration(button){
+  try{
+    const cloud=requireCloud(),session=verifiedSession(),email=normEmail(S.user.email);
+    if(!S.legacyClaim)throw new Error("Avvalgi profil ma’lumoti topilmadi.");
+    if(button){button.disabled=true;button.textContent="Yuborilmoqda…"}
+    const request=await cloud.requestMigration({...S.legacyClaim,note:"Avvalgi profilni ko‘chirish. Manba: "+S.legacyClaim.source});
+    if(!accountStillCurrent(session.uid,email))return;
+    migrationSnapshot=request;profile("account","Avvalgi token va PRO+ ma’lumotlari tekshirishga yuborildi.");
+  }catch(e){showModal({title:"So‘rov yuborilmadi",message:e.message});if(button)button.disabled=false}
+}
+
 function auth(prefillName=""){
   clearTimers();closeModal();setNav("");
   app.innerHTML=`<div class="welcome"><div class="welcome-card">
@@ -448,8 +597,9 @@ function auth(prefillName=""){
       <input id="auth-name" class="field-input" type="text" autocomplete="nickname" maxlength="32" placeholder="Ismingiz yoki taxallusingiz" value="${esc(prefillName)}">
       <div id="auth-err" class="field-err"></div>
     </div>
-    <button type="button" class="btn-google" onclick="openGoogleSheet()">${ICO.navProf}<span>Email orqali kirish</span></button>
-    <div class="auth-hint">Yangi foydalanuvchiga boshlang‘ich <b>+${CONFIG.startTokens??10} token</b> beriladi. Saqlangan profil uchun avvalgi email va ilova parolingizni kiriting.</div>
+    <button type="button" class="btn-google" onclick="connectGoogle(this)">${ICO.google}<span>Google orqali kirish</span></button>
+    <button type="button" class="btn btn-secondary" style="margin-top:10px" onclick="openGoogleSheet()">${ICO.navProf}<span>Qurilmadagi profil bilan davom etish</span></button>
+    <div class="auth-hint">Yangi foydalanuvchiga boshlang‘ich <b>+${CONFIG.startTokens??10} token</b> beriladi. Google hisob bilan natijalar bulutga saqlanadi. Qurilma profili internet bo‘lmaganda ham ishlaydi.</div>
     <button id="upd-w" class="upd-link" onclick="checkUpdate('upd-w','upd-w-msg')">${ICO.refresh}<span>Yangilash (${verLabel()})</span></button>
     <div id="upd-w-msg" class="upd-msg" role="status" aria-live="polite"></div>
   </div></div>`;
@@ -477,7 +627,7 @@ function openGoogleSheet(){
   </button>`).join("")}</div><div class="auth-divider">yoki boshqa email</div>`:"";
 
   wrap.innerHTML=`<div class="modal-card left" role="dialog" aria-modal="true">
-    <div class="modal-g-head">${ICO.navProf}<h3 class="modal-title">Ilova profiliga kirish</h3></div>
+    <div class="modal-g-head">${ICO.navProf}<h3 class="modal-title">Qurilmadagi profil</h3></div>
     <p class="modal-msg">${enteredName?`${esc(enteredName)} — profilni saqlash va tiklash uchun e-mail va parolingizni kiriting`:"Saqlangan hisobni tanlang yoki e-mail va parol kiriting"}</p>
     ${acctHtml}
     ${!enteredName?`<div class="field"><label class="field-label" for="g-name">Username / Ism</label><input id="g-name" class="field-input" type="text" maxlength="32" placeholder="Ismingizni kiriting"></div>`:""}
@@ -488,7 +638,7 @@ function openGoogleSheet(){
     <div class="field">
       <label class="field-label" for="g-pass">Ilova profilingiz paroli</label>
       <input id="g-pass" class="field-input" type="password" autocomplete="current-password" placeholder="Kamida 4 ta belgi">
-      <div class="auth-hint">Yangi profil uchun shu ilovaga alohida parol tanlang.</div>
+      <div class="auth-hint">Bu faqat shu qurilmadagi profil uchun parol. Google hisobingiz parolini kiritmang.</div>
       <div id="g-err" class="field-err"></div>
     </div>
     <div class="modal-actions">
@@ -538,23 +688,22 @@ async function completeSignIn(rawName,rawEmail,rawPass){
   const name=String(rawName||"").trim();
   const email=normEmail(rawEmail);
   const passHash=await hashPass(email,rawPass);
-  let existing=PROFILES[email]||null;
-  if(!existing){
-    const remote=await cloudPullProfile(email);
-    if(remote&&remote.email)existing=remote;
-  }else if(!existing.avatar){
-    try{
-      const remote=await cloudPullProfile(email);
-      if(remote&&remote.avatar)existing.avatar=remote.avatar;
-    }catch(e){}
-  }
+  const existing=PROFILES[email]||null;
+  if(existing?.uid&&!existing.passHash)return "Bu profil Google hisobiga bog‘langan. Google orqali kiring.";
   if(existing&&existing.passHash&&existing.passHash!==passHash){
     return "Parol noto‘g‘ri. Qayta urinib ko‘ring.";
   }
+  authGeneration++;
+  CLOUD_READY_UID="";walletSnapshot=null;migrationSnapshot=null;ADMIN_USERS_CACHE=null;
+  CLOUD_STATUS="local";CLOUD_ERROR="";cloudWriteQueued=false;
+  if(window.TarixAuth)await window.TarixAuth.signOut().catch(()=>{});
   const hasLegacyGuest=!Object.keys(PROFILES).length&&(S.tokens>0||Object.keys(S.results).length>0);
 
   if(existing){
-    S.tokens=existing.tokens||0;
+    S.schemaVersion=existing.schemaVersion===2?2:1;
+    S.tokens=Number.isSafeInteger(existing.tokens)?existing.tokens:0;
+    S.appliedPurchasedCredits=existing.appliedPurchasedCredits||0;
+    S.legacyClaim=existing.legacyClaim||null;
     S.unlocked=Array.isArray(existing.unlocked)&&existing.unlocked.length?existing.unlocked:[6];
     S.results=existing.results||{};
     S.stats=Object.assign({tests:0,right:0,answered:0},existing.stats||{});
@@ -566,7 +715,7 @@ async function completeSignIn(rawName,rawEmail,rawPass){
       role:existing.role||"Tarix o‘quvchisi",
       email,
       avatar:safeAvatarSrc(existing.avatar),
-      plan:isProPlus(email)||existing.plan==="pro_plus"?"pro_plus":"standard",
+      plan:existing.plan==="pro_plus"?"pro_plus":"standard",
       passHash:existing.passHash||passHash,
       joinedYear:existing.joinedYear||new Date().getFullYear()
     };
@@ -576,6 +725,7 @@ async function completeSignIn(rawName,rawEmail,rawPass){
     const guestUnlocked=hasLegacyGuest?S.unlocked:[6];
     const guestResults=hasLegacyGuest?S.results:{};
     const guestStats=hasLegacyGuest?S.stats:{tests:0,right:0,answered:0};
+    S.schemaVersion=2;S.appliedPurchasedCredits=0;S.legacyClaim=null;
     S.tokens=guestTokens;
     S.unlocked=guestUnlocked;
     S.results=guestResults;
@@ -587,7 +737,7 @@ async function completeSignIn(rawName,rawEmail,rawPass){
       role:"Tarix o‘quvchisi",
       email,
       avatar:"",
-      plan:isProPlus(email)?"pro_plus":"standard",
+      plan:"standard",
       passHash,
       joinedYear:new Date().getFullYear()
     };
@@ -604,12 +754,16 @@ function signOut(){
     icon:ICO.logout,
     tone:"danger",
     title:"Profildan chiqish",
-    message:"Joriy profil saqlanib qoladi. Keyin email va ilova parolingiz bilan qayta kirishingiz mumkin.",
+    message:"Natijalar shu qurilmada saqlanadi. Google hisobingiz yoki qurilma profilingiz bilan qayta kirishingiz mumkin.",
     cancelText:"Bekor qilish",
     confirmText:"Chiqish",
     confirmClass:"btn-danger",
-    onConfirm:()=>{
+    onConfirm:async()=>{
       syncLocalProfile();
+      const generation=++authGeneration;CLOUD_READY_UID="";walletSnapshot=null;migrationSnapshot=null;ADMIN_USERS_CACHE=null;cloudWriteQueued=false;
+      CLOUD_STATUS="local";CLOUD_ERROR="";
+      if(window.TarixAuth)await window.TarixAuth.signOut().catch(()=>{});
+      if(generation!==authGeneration)return;
       profTab="results";
       S=defaultState();
       try{localStorage.setItem(STORE_KEY,JSON.stringify(S))}catch(e){}
@@ -645,7 +799,7 @@ function home(){
   clearTimers();closeModal();setNav("home");
   reconcileApprovedOrders();
   const pendingLocal=isAdmin()?loadLocalOrders().filter(o=>o.status==="pending").length:0;
-  const cachedUsers=isAdmin()?(ADMIN_USERS_CACHE||Object.values(PROFILES||{})):[];
+  const cachedUsers=isAdmin()?(ADMIN_USERS_CACHE||[]):[];
   const cachedCnt=cachedUsers.length;
   const adminBanner=isAdmin()?`<button type="button" id="home-admin-users" class="admin-alert users" onclick="adminUsers()">
     <div><div style="font-weight:800;font-size:14.5px">👥 Admin · Foydalanuvchilar</div><div style="font-size:12.5px;margin-top:2px" id="home-users-sub">${ADMIN_USERS_CACHE?`Jami ${cachedCnt} ta foydalanuvchi`:`Foydalanuvchilar soni va faolligini ko‘rish`}</div></div>
@@ -711,9 +865,10 @@ function pingPresence(){
 
 async function refreshOrderStateAsync(){
   if(!S.user)return;
-  const mySeq=navSeq;
+  const mySeq=navSeq,email=normEmail(S.user.email),generation=authGeneration;
   const orders=await getOrders();
-  const added=reconcileApprovedOrders(orders);
+  const added=await syncPurchasedCredits();
+  if(mySeq!==navSeq||generation!==authGeneration||!S.user||normEmail(S.user.email)!==email)return;
   if(added>0){
     const tv=document.getElementById("tok-val");
     if(tv)tv.textContent=S.tokens;
@@ -724,7 +879,7 @@ async function refreshOrderStateAsync(){
     if(sub)sub.textContent=pending?`${pending} ta yangi chek tasdiqlashni kutmoqda`:"Yangi to‘lov cheklarini ko‘rish";
     if(cnt)cnt.textContent=pending?`🔔 ${pending}`:"Ochish";
     const users=await getAllUsers();
-    if(mySeq!==navSeq)return;
+    if(mySeq!==navSeq||generation!==authGeneration||!S.user||normEmail(S.user.email)!==email||!isAdmin())return;
     ADMIN_USERS_CACHE=users;
     const now=Date.now();
     const onlineCnt=users.filter(u=>u.updatedAt&&(now-u.updatedAt)<=900000).length;
@@ -1173,11 +1328,17 @@ function previewReceiptImg(src){
 
 async function wallet(notice=""){
   if(!S.user){auth();return}
+  if(!cloudReady()){
+    clearTimers();closeModal();setNav("wallet");
+    app.innerHTML=bar("home()")+`<h2>Jamg‘arma</h2><div class="empty-box"><p>To‘lovlar va sotib olingan tokenlar Google hisobingizga biriktiriladi.</p><p>${esc(syncStatusText())}</p><button class="btn btn-primary" onclick="retryCloudConnection(this)">${verifiedSession()?"Bulutga qayta ulanish":"Google orqali kirish"}</button><button class="btn btn-secondary" style="margin-top:10px" onclick="home()">Mashqlarni davom ettirish</button></div>`;
+    return;
+  }
   clearTimers();closeModal();setNav("wallet");
   const mySeq=navSeq,email=normEmail(S.user.email);
   const allOrders=await getOrders();
   if(mySeq!==navSeq||!S.user||normEmail(S.user.email)!==email)return;
-  const added=reconcileApprovedOrders(allOrders);
+  const added=await syncPurchasedCredits();
+  if(mySeq!==navSeq||!S.user||normEmail(S.user.email)!==email)return;
   if(added>0&&!notice)notice=`To‘lovingiz tasdiqlandi! Hisobingizga +${added} token qo‘shildi.`;
 
   const pay=CONFIG.payment||{card:"",holder:""};
@@ -1215,7 +1376,7 @@ async function wallet(notice=""){
   app.innerHTML=bar("home()")+
     `<h2>Jamg‘arma</h2><p class="section-sub">Karta orqali to‘lov va chek yuborish</p>`+
     (notice?`<div class="wallet-msg">${esc(notice)}</div>`:"")+
-    (ORDER_SYNC_ERROR?`<div class="wallet-msg" role="status">${esc(ORDER_SYNC_ERROR)}</div>`:"")+
+    (ORDER_SYNC_ERROR||CLOUD_STATUS==="error"?`<div class="wallet-msg" role="status">${esc(ORDER_SYNC_ERROR||CLOUD_ERROR)}</div>`:"")+
     (isAdmin()?`<button type="button" class="admin-alert" onclick="adminPayments('pending')">
       <div><div style="font-weight:800;font-size:14.5px">🛡 Admin · Kelgan cheklar</div><div style="font-size:12.5px;margin-top:2px">${pendingAdmin?`${pendingAdmin} ta chek tasdiqlashni kutmoqda`:"Barcha cheklarni ko‘rish va tasdiqlash"}</div></div>
       <span class="admin-badge">${pendingAdmin?`🔔 ${pendingAdmin}`:"Ochish"}</span>
@@ -1245,6 +1406,7 @@ async function wallet(notice=""){
 
 function buyPack(idx=0){
   if(!S.user){auth();return}
+  try{requireCloud()}catch(e){showModal({title:"Google hisobini ulang",message:e.message});return}
   const owner={...S.user},mySeq=navSeq;
   const packs=CONFIG.packs||[];
   if(!packs.length)return;
@@ -1311,6 +1473,7 @@ function buyPack(idx=0){
         userName:owner.name,
         userHandle:owner.handle,
         userId:owner.id,
+        packId:pack.id,
         tokens:pack.tokens,
         sum:pack.sum,
         packLabel:pack.label,
@@ -1396,7 +1559,7 @@ async function adminPayments(tab="pending"){
     all:all.length
   };
   const filtered=tab==="all"?all:all.filter(o=>o.status===tab);
-  const hasCloud=Boolean(CONFIG.firebase&&CONFIG.firebase.projectId&&CONFIG.firebase.apiKey);
+  const hasCloud=cloudReady();
   const statusLbl=s=>s==="approved"?"Tasdiqlandi":s==="rejected"?"Rad etildi":"Kutilmoqda";
 
   const cardsHtml=filtered.length?filtered.map(o=>`<div class="ord-card">
@@ -1428,7 +1591,7 @@ async function adminPayments(tab="pending"){
       <button type="button" class="adm-switch-btn" onclick="adminUsers()">👥 Foydalanuvchilar</button>
       <button type="button" class="adm-switch-btn active" onclick="adminPayments('${esc(tab)}')">🧾 To‘lov cheklari (${counts.pending})</button>
     </div>`+
-    (!hasCloud?`<div class="note" style="margin-top:0;margin-bottom:12px"><span class="note-ico">${ICO.info}</span><span>Hozir lokal rejimda (faqat shu qurilmadagi cheklar ko‘rinadi). Barcha telefonlardan cheklar kelishi uchun <b>config.js</b> ga Firebase ulanishi kerak.</span></div>`:"")+
+    (!hasCloud?`<div class="note" style="margin-top:0;margin-bottom:12px"><span class="note-ico">${ICO.info}</span><span>Serverga ulanish tugallanmagan. Hisob bo‘limidan qayta ulang.</span></div>`:"")+
     `<div class="prof-tabs" style="margin-bottom:12px">
       <button type="button" class="prof-tab ${tab==="pending"?"active":""}" onclick="adminPayments('pending')">Yangi (${counts.pending})</button>
       <button type="button" class="prof-tab ${tab==="approved"?"active":""}" onclick="adminPayments('approved')">Tasdiqlangan (${counts.approved})</button>
@@ -1453,11 +1616,12 @@ function fmtRelTime(ts){
 }
 
 function renderAdminUsersList(users,filter,query){
+  if(!isAdmin())return `<div class="empty-box">Administrator hisobiga qayta kiring.</div>`;
   const now=Date.now();
   const q=String(query||"").trim().toLowerCase();
   let list=users||[];
   if(filter==="today")list=list.filter(u=>u.updatedAt&&(now-u.updatedAt)<=86400000);
-  else if(filter==="pro")list=list.filter(u=>isProPlus(u));
+  else if(filter==="pro")list=list.filter(u=>u.plan==="pro_plus");
   else if(filter==="tested")list=list.filter(u=>u.tests>0);
   if(q)list=list.filter(u=>String(u.name||"").toLowerCase().includes(q)||String(u.email||"").toLowerCase().includes(q)||String(u.handle||"").toLowerCase().includes(q)||String(u.id).includes(q));
   const adminSet=new Set((CONFIG.payment?.adminEmails||[]).map(normEmail));
@@ -1468,7 +1632,7 @@ function renderAdminUsersList(users,filter,query){
   return `<div class="adm-user-list">`+list.map(u=>{
     const isLive=u.updatedAt&&(now-u.updatedAt)<=900000;
     const isAdm=adminSet.has(u.email);
-    const pro=isProPlus(u);
+    const pro=u.plan==="pro_plus";
     const acc=u.answered>0?Math.round((u.right/u.answered)*100):null;
     return `<div class="adm-user-card">
       <div class="adm-user-top">
@@ -1496,17 +1660,18 @@ function renderAdminUsersList(users,filter,query){
 async function adminUsers(filter="all",query="",forceRefresh=false){
   if(!S.user||!isAdmin()){home();return}
   clearTimers();closeModal();setNav("home");
-  const mySeq=navSeq;
-  const hasCloud=Boolean(CONFIG.firebase&&CONFIG.firebase.projectId&&CONFIG.firebase.apiKey);
+  const mySeq=navSeq,session=verifiedSession(),email=normEmail(S.user.email),generation=authGeneration;
+  const hasCloud=cloudReady();
 
   const draw=(users,loading)=>{
+    if(generation!==authGeneration||!accountStillCurrent(session.uid,email)||!isAdmin())return;
     const now=Date.now();
     const list=users||[];
     const onlineCnt=list.filter(u=>u.updatedAt&&(now-u.updatedAt)<=900000).length;
     const todayCnt=list.filter(u=>u.updatedAt&&(now-u.updatedAt)<=86400000).length;
     const weekCnt=list.filter(u=>u.updatedAt&&(now-u.updatedAt)<=604800000).length;
     const totalTests=list.reduce((s,u)=>s+u.tests,0);
-    const proCnt=list.filter(u=>isProPlus(u)).length;
+    const proCnt=list.filter(u=>u.plan==="pro_plus").length;
     const testedCnt=list.filter(u=>u.tests>0).length;
 
     app.innerHTML=bar("home()")+
@@ -1516,7 +1681,7 @@ async function adminUsers(filter="all",query="",forceRefresh=false){
         <button type="button" class="adm-switch-btn active" onclick="adminUsers('${esc(filter)}')">👥 Foydalanuvchilar (${list.length})</button>
         <button type="button" class="adm-switch-btn" onclick="adminPayments('pending')">🧾 To‘lov cheklari</button>
       </div>`+
-      (!hasCloud?`<div class="note" style="margin-top:0;margin-bottom:12px"><span class="note-ico">${ICO.info}</span><span>Bulut (Firebase) ulanmagan — faqat shu qurilmadagi profillar ko‘rinmoqda.</span></div>`:"")+
+      (!hasCloud?`<div class="note" style="margin-top:0;margin-bottom:12px"><span class="note-ico">${ICO.info}</span><span>Serverga ulanish tugallanmagan. Hisob bo‘limidan qayta ulang.</span></div>`:"")+
       `<div class="prof-stats">
         <div class="pstat">
           <div class="pstat-label">Jami foydalanuvchi</div>
@@ -1552,14 +1717,14 @@ async function adminUsers(filter="all",query="",forceRefresh=false){
     if(inp){
       inp.addEventListener("input",()=>{
         const wrap=document.getElementById("adm-users-list-wrap");
-        if(wrap)wrap.innerHTML=renderAdminUsersList(ADMIN_USERS_CACHE||list,filter,inp.value);
+        if(wrap&&isAdmin()&&accountStillCurrent(session.uid,email))wrap.innerHTML=renderAdminUsersList(ADMIN_USERS_CACHE||list,filter,inp.value);
       });
     }
   };
 
   draw(ADMIN_USERS_CACHE||[],!ADMIN_USERS_CACHE||forceRefresh);
   const fresh=await getAllUsers();
-  if(mySeq!==navSeq)return;
+  if(mySeq!==navSeq||generation!==authGeneration||!accountStillCurrent(session.uid,email)||!isAdmin())return;
   ADMIN_USERS_CACHE=fresh;
   query=document.getElementById("adm-user-search")?.value??query;
   draw(fresh,false);
@@ -1580,13 +1745,47 @@ async function reviewOrder(id,status){
       reason=prompt("Rad etish sababini yozing (ixtiyoriy):","Chek tasdiqlanmadi");
       if(reason===null)return;
     }
-    const ord={...existing,status,rejectReason:reason||"",reviewedAt:Date.now(),reviewedBy:email};
-    await cloudPushOrder(ord);
-    upsertLocalOrder(ord);
+    const ord=await requireCloud().reviewOrder(id,status,reason||"");
+    if(!S.user||normEmail(S.user.email)!==email||!isAdmin())return;
+    if(normEmail(ord.email)===email)upsertLocalOrder(ord);
     if(mySeq===navSeq&&S.user&&normEmail(S.user.email)===email&&isAdmin())await adminPayments("pending");
   }catch(error){
     if(mySeq===navSeq&&S.user&&normEmail(S.user.email)===email)showModal({title:"O‘zgarish saqlanmadi",message:"Server tasdiqlamadi. Chekning avvalgi holati saqlandi. Internetni tekshirib, qayta urinib ko‘ring."});
   }finally{reviewingOrders.delete(id)}
+}
+
+async function adminMigrations(){
+  if(!isAdmin()){home();return}
+  clearTimers();closeModal();setNav("profile");
+  const sequence=navSeq,session=verifiedSession(),email=normEmail(S.user.email);
+  app.innerHTML=bar("profile('account')")+`<h2>Avvalgi hisoblar</h2><p role="status">So‘rovlar yuklanmoqda…</p>`;
+  try{
+    const rows=await requireCloud().listMigrations();
+    if(sequence!==navSeq||!accountStillCurrent(session.uid,email)||!isAdmin())return;
+    app.innerHTML=bar("profile('account')")+`<h2>Avvalgi hisoblar</h2><p class="section-sub">Avvalgi tokenlar va PRO+ uchun foydalanuvchi yuborgan ma’lumotlarni tekshiring.</p><div class="card-list">${rows.length?rows.map(row=>`<div class="card account-card"><div class="card-title">${esc(row.email)}</div><p>So‘ralgan: ${Number(row.claimedTokens)||0} token${row.claimedProPlus?" · PRO+":""}</p><p>${esc(row.note||"")}</p><p>${row.status==="pending"?"Tekshirish kutilmoqda":row.status==="approved"?"Tasdiqlangan":"Rad etilgan"}</p>${row.status==="pending"?`<div class="btn-stack"><button class="btn btn-primary" data-uid="${esc(row.uid)}" onclick="reviewLegacyMigration(this.dataset.uid,'approved')">Tekshirib tasdiqlash</button><button class="btn btn-secondary" data-uid="${esc(row.uid)}" onclick="reviewLegacyMigration(this.dataset.uid,'rejected')">Rad etish</button></div>`:""}</div>`).join(""):"<div class='empty-box'>Hozircha ko‘chirish so‘rovlari yo‘q.</div>"}</div>`;
+  }catch(e){if(sequence===navSeq)app.innerHTML=bar("profile('account')")+`<div class="empty-box">${esc(e.message)}<button class="btn btn-secondary" onclick="adminMigrations()">Qayta urinish</button></div>`}
+}
+const reviewingMigrations=new Set();
+async function reviewLegacyMigration(uid,status){
+  if(!isAdmin()||reviewingMigrations.has(uid)||!['approved','rejected'].includes(status))return;
+  const session=verifiedSession(),email=normEmail(S.user.email),sequence=navSeq;
+  reviewingMigrations.add(uid);
+  try{
+    const rows=await requireCloud().listMigrations();
+    if(!accountStillCurrent(session.uid,email)||!isAdmin()||sequence!==navSeq)return;
+    const row=rows.find(r=>r.uid===uid);if(!row||row.status!=="pending")return;
+    let awardedCredits=0,grantedProPlus=false,reason="";
+    if(status==="approved"){
+      const value=prompt("Tekshirilgan token miqdori. Faqat tasdiqlangan miqdorni kiriting:",String(Math.max(0,Number(row.claimedTokens)||0)));
+      if(value===null)return;
+      awardedCredits=Number(value);
+      if(!Number.isSafeInteger(awardedCredits)||awardedCredits<0||awardedCredits>1000000000)throw new Error("Token miqdori noto‘g‘ri.");
+      if(row.claimedProPlus)grantedProPlus=window.confirm("Avvalgi PRO+ huquqini tekshirdingizmi va ko‘chirishni tasdiqlaysizmi?");
+    }else{reason=prompt("Rad etish sababi:","");if(reason===null)return}
+    await requireCloud().reviewMigration(uid,status,{awardedCredits,grantedProPlus,reason});
+    if(accountStillCurrent(session.uid,email)&&sequence===navSeq)await adminMigrations();
+  }catch(e){if(accountStillCurrent(session.uid,email))showModal({title:"So‘rov saqlanmadi",message:e.message})}
+  finally{reviewingMigrations.delete(uid)}
 }
 
 function openResultEntry(key){
@@ -1818,7 +2017,10 @@ function profile(tab,notice="",noticeTone="ok"){
       </div>
     </div>`).join("");
   }else{
-    const hasCloud=Boolean(CONFIG.firebase&&CONFIG.firebase.projectId&&CONFIG.firebase.apiKey);
+    const hasCloud=cloudReady();
+    const claim=S.legacyClaim;
+    const migrationState=migrationSnapshot?.status;
+    const migrationHtml=claim?`<div class="card account-card"><div class="card-title">Avvalgi profilni ko‘chirish</div><p>Saqlangan ma’lumot: ${Number(claim.claimedTokens)||0} token${claim.claimedProPlus?" va PRO+":""}. Natijalar saqlangan; avvalgi token va PRO+ hisobini admin tekshiradi.</p><p>${migrationState==="approved"?"Ko‘chirish tasdiqlangan.":migrationState==="rejected"?"Ko‘chirish rad etilgan: "+esc(migrationSnapshot.rejectReason||"Admin bilan bog‘laning."):migrationState==="pending"?"Tekshirish kutilmoqda.":"Tekshirish so‘rovini yuboring."}</p>${!migrationState?`<button class="btn btn-secondary" onclick="requestLegacyMigration(this)">Ko‘chirishga so‘rov yuborish</button>`:""}</div>`:"";
     panelHtml=`<div class="av-card">
         <div class="av-card-top">
           ${avatarHtml(u,"md")}
@@ -1834,12 +2036,15 @@ function profile(tab,notice="",noticeTone="ok"){
         <div id="acc-av-msg" class="av-msg${notice?" "+noticeTone:""}">${esc(notice)}</div>
       </div>
       <div class="card" style="display:block;cursor:default">
-        <div class="card-title">Google hisob va zaxira</div>
-        <div class="card-meta" style="margin-top:6px">${ICO.google}<span>${esc(u.email)}</span></div>
+        <div class="card-title">Hisob va zaxira</div>
+        <div class="card-meta" style="margin-top:6px">${verifiedSession()?ICO.google:ICO.navProf}<span>${esc(u.email)}</span></div>
         ${isPro?`<div class="card-meta" style="margin-top:6px"><span class="pro-badge sm">✦ PRO PLUS</span><span>Yaltiroq xalqa · Barcha sinflar ochiq</span></div>`:""}
-        <div class="card-meta" style="margin-top:6px">${hasCloud?`<span class="badge-best">Bulut sinxronizatsiyasi yoqilgan</span>`:`<span>Qurilmada saqlangan · Bulut (Firebase) keyin ulanadi</span>`}</div>
+        <div class="card-meta" style="margin-top:6px"><span id="cloud-status" role="status" aria-live="polite">${esc(syncStatusText())}</span></div>
+        <button type="button" class="btn btn-secondary" style="margin-top:12px" onclick="retryCloudConnection(this)">${hasCloud?"Hisobni sinxronlash":verifiedSession()?"Bulutga qayta ulanish":"Google hisobini ulash"}</button>
       </div>
-      ${isAdmin()?`<button type="button" class="admin-alert users" style="margin-bottom:0" onclick="adminUsers()">
+      ${migrationHtml}
+      <div class="card account-card"><div class="card-title">Natijalar zaxirasi</div><p>Natijalar va ochilgan bo‘limlarni faylga saqlang. Sotib olingan tokenlar va PRO+ Google hisobingiz orqali tiklanadi.</p><div class="btn-stack"><button class="btn btn-secondary" onclick="exportBackup()">Zaxira faylini saqlash</button><label class="btn btn-secondary backup-import">Zaxiradan tiklash<input type="file" accept="application/json,.json" onchange="importBackup(this)"></label></div></div>
+      ${isAdmin()?`<button type="button" class="btn btn-secondary" style="margin-bottom:10px" onclick="adminMigrations()">Avvalgi hisoblarni ko‘chirish</button><button type="button" class="admin-alert users" style="margin-bottom:0" onclick="adminUsers()">
         <div><div style="font-weight:800;font-size:14.5px">👥 Admin paneli · Foydalanuvchilar</div><div style="font-size:12.5px;margin-top:2px">Jami foydalanuvchilar soni va faolligini ko‘rish</div></div>
         <span class="admin-badge blue">Ochish</span>
       </button>`:""}
@@ -1871,7 +2076,7 @@ function profile(tab,notice="",noticeTone="ok"){
           <span class="prof-meta-item">${ICO.cap}<span>${esc(u.role||"Tarix o‘quvchisi")}</span></span>
           <span class="prof-meta-item">${ICO.calendar}<span>${esc(u.joinedYear||2026)}-yilda qo‘shilgan</span></span>
         </div>
-        <div class="prof-mail-chip">${ICO.google}<span>${esc(u.email)}</span></div>
+        <div class="prof-mail-chip">${verifiedSession()?ICO.google:ICO.navProf}<span>${esc(u.email)}</span></div>
         <div class="prof-follow"><b>${st.testsTaken}</b> ta test &nbsp;|&nbsp; <b>${st.avgPct}%</b> o‘rtacha natija</div>
       </div>
     </div>
@@ -2199,3 +2404,4 @@ try{
 }catch(e){}
 S.user?home():auth();
 window.__TARIX_READY__=true;
+identitySetupTask=initializeIdentity();

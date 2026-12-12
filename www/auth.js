@@ -1,15 +1,17 @@
-// Native Firebase authentication boundary. Disabled until the Android Firebase
-// configuration and matching Firestore rules have been deployed and verified.
+// Native Firebase authentication boundary. Google access requires the matching
+// Android Firebase configuration; Firestore enforces authorization independently.
 // Credentials are owned by the native SDK; never copy them into localStorage.
 (function (global) {
   "use strict";
 
   let enabled = false;
   let projectId = "";
+  let adminEmails = new Set();
   let session = null;
   let plugin = null;
   let generation = 0;
   let signInTask = null;
+  let headerTask = null;
 
   const messages = {
     "auth/disabled": "Google orqali kirish hali sozlanmagan. Saqlangan mahalliy profilingizdan foydalanishingiz mumkin.",
@@ -19,6 +21,7 @@
     "auth/unverified": "Google hisobingizni tasdiqlab bo‘lmadi. Qayta kirib ko‘ring.",
     "auth/session-changed": "Hisob o‘zgardi. Amalni qayta bajaring.",
     "auth/cancelled": "Google hisobiga kirish bekor qilindi.",
+    "auth/in-progress": "Avvalgi kirish amali yakunlanmoqda. Bir ozdan keyin qayta urinib ko‘ring.",
     "auth/failed": "Google hisobiga ulanib bo‘lmadi. Internetni tekshirib, qayta urinib ko‘ring."
   };
 
@@ -29,7 +32,7 @@
   }
 
   function normalizeError(error) {
-    if (error && Object.hasOwn(messages, error.code)) return error;
+    if (error && Object.hasOwn(messages, error.code)) return fail(error.code);
     const description = String(error && (error.code || error.message) || "");
     if (/cancel|12501/i.test(description)) return fail("auth/cancelled");
     if (/default.*firebase|not.*initializ|default_web_client_id|developer_error|configuration|oauth/i.test(description)) {
@@ -43,9 +46,14 @@
     return session;
   }
 
-  function getPlugin() {
-    if (!enabled) throw fail("auth/disabled");
-    if (!projectId) throw fail("auth/setup-required");
+  function invalidateSession(epoch) {
+    if (epoch !== generation) return;
+    session = null;
+    headerTask = null;
+    generation++;
+  }
+
+  function discoverPlugin() {
     if (plugin) return plugin;
     const cap = global.Capacitor;
     if (!cap || typeof cap.isNativePlatform !== "function" || !cap.isNativePlatform() ||
@@ -61,13 +69,39 @@
       // Native sign-out/account changes invalidate the UI's cached privileges.
       // Server-side authorization must still check the Firebase ID token.
       Promise.resolve(plugin.addListener("authStateChange", event => {
-        if (session && (!event.user || event.user.uid !== session.uid)) {
-          session = null;
-          generation++;
+        if (session && (!event.user || event.user.uid !== session.uid ||
+            String(event.user.email || "").trim().toLowerCase() !== session.email)) {
+          invalidateSession(generation);
         }
       })).catch(() => {});
     }
     return plugin;
+  }
+
+  async function getConfiguration() {
+    try {
+      const native = discoverPlugin();
+      if (typeof native.getConfiguration !== "function") throw fail("auth/unavailable");
+      const configuration = await native.getConfiguration();
+      const nativeProject = typeof configuration.projectId === "string" ? configuration.projectId.trim() : "";
+      return Object.freeze({
+        available: true,
+        configured: configuration.configured === true && Boolean(nativeProject),
+        projectId: nativeProject,
+        packageName: typeof configuration.packageName === "string" ? configuration.packageName : ""
+      });
+    } catch (_) {
+      return Object.freeze({ available: false, configured: false, projectId: "", packageName: "" });
+    }
+  }
+
+  async function getPlugin() {
+    if (!enabled) throw fail("auth/disabled");
+    if (!projectId) throw fail("auth/setup-required");
+    const native = discoverPlugin();
+    const configuration = await getConfiguration();
+    if (!configuration.configured || configuration.projectId !== projectId) throw fail("auth/setup-required");
+    return native;
   }
 
   function verifiedSession(user, result) {
@@ -87,17 +121,47 @@
       email,
       emailVerified: true,
       displayName: String(user.displayName || "").slice(0, 80),
-      admin: claims.admin === true,
+      // This controls the UI only. Firestore rules verify the signed identity
+      // against their own administrator allowlist on every protected request.
+      admin: claims.admin === true || adminEmails.has(email),
       proPlus: claims.pro_plus === true,
       expiresAt: expiry
     });
   }
 
+  function verifyBearer(token, user, result, verified) {
+    // The native SDK and Firestore verify authenticity. Decoding here only binds
+    // the bearer token to the SDK result if the account/token changed between
+    // the two native reads; decoded JSON never establishes an identity itself.
+    try {
+      const encoded = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      const bytes = global.atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "="));
+      const claims = JSON.parse(decodeURIComponent(Array.from(bytes, value =>
+        "%" + value.charCodeAt(0).toString(16).padStart(2, "0")).join("")));
+      const bearer = verifiedSession(user, {
+        claims,
+        expirationTime: typeof claims.exp === "number" ? claims.exp * 1000 : NaN,
+        signInProvider: claims.firebase && claims.firebase.sign_in_provider
+      });
+      if (bearer.uid !== verified.uid || bearer.email !== verified.email ||
+          bearer.expiresAt !== verified.expiresAt ||
+          (claims.admin === true) !== (result.claims.admin === true) ||
+          (claims.pro_plus === true) !== (result.claims.pro_plus === true)) throw fail("auth/unverified");
+    } catch (_) {
+      throw fail("auth/unverified");
+    }
+  }
+
   async function readSession(native, forceRefresh, withToken, epoch) {
-    // Never retain old administrator privileges after a failed refresh.
-    session = null;
+    if (epoch !== generation || !enabled) throw fail("auth/session-changed");
+    // Keep only an unexpired verified identity visible while a refresh runs.
+    // Other cloud reads need that identity to capture their request context.
+    // A failure invalidates this generation and its privileges in the caller.
+    currentSession();
     const current = await native.getCurrentUser();
     if (!current || !current.user) {
+      if (epoch !== generation) throw fail("auth/session-changed");
+      invalidateSession(epoch);
       if (withToken) throw fail("auth/sign-in-required");
       return null;
     }
@@ -112,20 +176,24 @@
       }
     }
     const latest = await native.getCurrentUser();
-    if (epoch !== generation || !enabled || !latest || !latest.user || latest.user.uid !== verified.uid) {
+    if (epoch !== generation || !enabled || !latest || !latest.user || latest.user.uid !== verified.uid ||
+        latest.user.emailVerified !== true ||
+        String(latest.user.email || "").trim().toLowerCase() !== verified.email) {
       throw fail("auth/session-changed");
     }
+    if (verified.expiresAt <= Date.now()) throw fail("auth/unverified");
+    if (withToken) verifyBearer(token, current.user, result, verified);
     session = verified;
-    return withToken ? { Authorization: "Bearer " + token } : verified;
+    return withToken ? Object.freeze({ Authorization: "Bearer " + token }) : verified;
   }
 
   async function restore() {
     if (!enabled) return null;
     const epoch = generation;
     try {
-      return await readSession(getPlugin(), false, false, epoch);
+      return await readSession(await getPlugin(), false, false, epoch);
     } catch (error) {
-      if (epoch === generation) session = null;
+      invalidateSession(epoch);
       throw normalizeError(error);
     }
   }
@@ -134,16 +202,18 @@
     if (signInTask) return signInTask;
     const epoch = ++generation;
     session = null;
+    headerTask = null;
     const task = (async () => {
       try {
-        const native = getPlugin();
+        const native = await getPlugin();
+        if (epoch !== generation) throw fail("auth/session-changed");
         await native.signInWithGoogle({ skipNativeAuth: false });
         if (epoch !== generation) throw fail("auth/session-changed");
         const restored = await readSession(native, true, false, epoch);
         if (!restored) throw fail("auth/sign-in-required");
         return restored;
       } catch (error) {
-        if (epoch === generation) session = null;
+        invalidateSession(epoch);
         throw normalizeError(error);
       }
     })();
@@ -157,21 +227,40 @@
 
   async function getAuthHeaders(forceRefresh = false) {
     const epoch = generation;
-    try {
-      return await readSession(getPlugin(), forceRefresh, true, epoch);
-    } catch (error) {
-      if (epoch === generation) session = null;
-      throw normalizeError(error);
+    if (headerTask && headerTask.epoch === epoch) {
+      const pending = headerTask;
+      if (forceRefresh === true && !pending.forceRefresh) {
+        // A forced refresh must not be satisfied by a cached-token read. All
+        // waiting forced callers join the one refresh created after this read.
+        await pending.promise;
+        if (epoch !== generation) throw fail("auth/session-changed");
+        return getAuthHeaders(true);
+      }
+      return pending.promise;
     }
+    const task = { epoch, forceRefresh: forceRefresh === true, promise: null };
+    headerTask = task;
+    task.promise = (async () => {
+      try {
+        return await readSession(await getPlugin(), task.forceRefresh, true, epoch);
+      } catch (error) {
+        invalidateSession(epoch);
+        throw normalizeError(error);
+      } finally {
+        if (headerTask === task) headerTask = null;
+      }
+    })();
+    return task.promise;
   }
 
   async function signOut() {
     generation++;
     session = null;
     signInTask = null;
+    headerTask = null;
     if (!enabled && !plugin) return;
     try {
-      const native = plugin || getPlugin();
+      const native = plugin || await getPlugin();
       await native.signOut();
     } catch (error) {
       throw normalizeError(error);
@@ -183,10 +272,16 @@
       generation++;
       session = null;
       signInTask = null;
+      headerTask = null;
       enabled = options.enabled === true;
       projectId = typeof options.projectId === "string" ? options.projectId.trim() : "";
+      adminEmails = new Set((Array.isArray(options.adminEmails) ? options.adminEmails : [])
+        .filter(email => typeof email === "string")
+        .map(email => email.trim().toLowerCase())
+        .filter(Boolean));
     },
     isEnabled: () => enabled,
+    getConfiguration,
     getSession: currentSession,
     isVerifiedFor(email) {
       const active = currentSession();

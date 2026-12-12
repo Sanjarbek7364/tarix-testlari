@@ -1,100 +1,132 @@
-# Firebase authentication activation and data migration
+# Firebase authentication and v2 data migration
 
-## Current state
+## Implementation and activation status
 
-`www/auth.js` prepares a native Firebase authentication boundary. It is **disabled by default** and has no effect on legacy local profiles until `configure({enabled: true, projectId: ...})` is called. Its tests use a simulated native SDK; they do not prove that Google sign-in works on an Android device.
+The 2.0.0 source includes native Google authentication, the authenticated Firestore client, typed security rules, an atomic payment ledger, and legacy migration review. These components have been implemented. The Firestore rules and shipped REST client have passed local emulator verification. Production activation still requires the correct Android Firebase configuration, Google provider setup, a compiled APK, device sign-in checks, and a coordinated live rules deployment.
 
-The existing application still stores profiles and progress on the device. Its legacy Firestore documents contain a JSON string with identity, progress, password hashes, plan and balance together. The self-entered email and local password check are not Firebase Authentication. Merely enabling the Google provider in the Firebase console does not convert those profiles into authenticated accounts.
+The native bridge is the repository's own `FirebaseAuthenticationPlugin.java`, registered by `MainActivity`. It uses Firebase Authentication, Android Credential Manager and Google ID libraries declared in Gradle. This implementation does not require an additional npm Firebase authentication plugin or its plugin-specific Gradle flags.
 
-Do not describe the preview as having deployed Firebase protection. No live security rules, custom claims or data migration have been applied by this change.
+The plugin checks generated Firebase resources before initializing authentication. An APK built without `google-services.json` can open its offline learning features and reports that Google setup is incomplete. The application calls `TarixAuth.getConfiguration()` and enables auth/cloud only when the native configuration is present and its project matches `CONFIG.firebase.projectId`. A malformed supplied JSON or a package mismatch is left for the Google services Gradle plugin to report as a build error.
 
-## Prepared client contract
+An installed 2.0.0 APK, successful physical-device Google login, and deployed production rules must be recorded separately from this source and emulator evidence. See [preview-checks.md](preview-checks.md) for artifact evidence and remaining release checks.
 
-Load `auth.js` before `app.js`. The module does not read `CONFIG` or localStorage. Configure it explicitly from the application after reading the release configuration.
+## Native setup for the correct APK
+
+The intended Firebase project in the application configuration is `tarix-testlari`. Register the actual Android application ID for each build variant:
+
+| Build variant | Android application ID | Preferred configuration location |
+| --- | --- | --- |
+| Side-by-side debug preview | `uz.tarix.test.preview` | `android/app/src/debug/google-services.json` |
+| Original production identity | `uz.tarix.test` | `android/app/src/release/google-services.json` |
+
+The Gradle setup also accepts `android/app/google-services.json` when it contains the matching client for the variant being built. A JSON downloaded for `uz.tarix.test` alone does not configure `uz.tarix.test.preview`.
+
+Complete these project-specific steps:
+
+1. In Firebase Console, open **Project settings → General → Your apps**. Add or select the Android app whose package matches the table.
+2. Add the signing certificate fingerprint for the APK that will actually be installed. The latest inspected preview certificate SHA-1 is `E83045C07C233298593EE29CCF02DC2B62AD0AB2`. The preview CI reuses the debug keystore through cache key `tarix-preview-signing-v1` and refuses to build if that key is absent or its fingerprint changes. Restore the existing key if needed. A production APK needs its own signing certificate registered. For a Play release, account for the Play App Signing certificate.
+3. Open **Authentication → Sign-in method**, enable **Google**, select the project support email, and save.
+4. Return to the Android app settings and download the updated **google-services.json**. Place it in the matching location above. The compiled resources must include `google_app_id`, `google_api_key`, `project_id`, and the OAuth Web client ID `default_web_client_id`. A web API key by itself cannot complete native Google authentication.
+5. Run the release checks, `npx cap sync android`, and the Android build. Test Google sign-in on the resulting APK and record its package and signing fingerprint.
+
+The app uses the official [Firebase Android Google authentication integration](https://firebase.google.com/docs/auth/android/google-signin). Credentials stay with the native SDK. No service-account credentials or administrative private key belong in the APK.
+
+## Authentication boundary
+
+The APK bootstrap loads `auth.js` and `cloud.js` before application code. These modules are part of the installed APK; the web updater does not replace them.
+
+| `TarixAuth` API | Behavior |
+| --- | --- |
+| `getConfiguration()` | Inspects native configuration without initializing a signed-in session. |
+| `configure({enabled, projectId, adminEmails})` | Resets cached privileges and supplies the expected project and UI admin list. |
+| `restore()` | Restores the native session, or returns null when signed out or disabled. |
+| `signIn()` | Runs Credential Manager Google sign-in, exchanges the Google credential with Firebase, and returns the verified identity. |
+| `signOut()` | Invalidates JavaScript privileges and signs out of the native SDK. |
+| `getSession()` | Returns an unexpired immutable identity; no bearer token is included. |
+| `isVerifiedFor(email)` | Checks that the current verified identity matches the selected profile. |
+| `isAdmin()` | Controls the interface from a signed admin claim or configured verified-email list; server rules make the authorization decision. |
+| `getAuthHeaders(forceRefresh = false)` | Returns the native Firebase ID token in the Authorization header, after verifying account and token consistency. |
+
+The boundary checks UID, verified email, project audience, issuer, Google provider and token expiry. Refresh failure or an account change removes privileges. Concurrent token requests share the same refresh work; a forced refresh is not silently satisfied by a weaker pending request. Tokens are not persisted in JavaScript storage. Failed authenticated requests do not fall back to anonymous requests or a local-password cloud login.
+
+The server's administrator list is independent of UI flags and requires a verified Google email equal to one of:
+
+- `sanjarbek7364@gmail.com`
+- `d.habibullayev@gmail.com`
+- `dxabibilloyev@gmail.com`
+
+A legacy role, self-entered email, or custom `admin` claim outside that server list cannot authorize a payment or wallet write.
+
+## Firestore schema and payment authority
+
+`www/cloud.js` sends Firebase ID-token-authenticated Firestore REST requests. `firebase/firestore.rules` validates typed fields, ownership and every privileged transition. The design uses Firestore rules and atomic commits and is compatible with the Spark plan; it does not depend on Cloud Functions or a service-account backend.
+
+| Data | Permitted behavior |
+| --- | --- |
+| `profiles_v2/{uid}` | Owner edits display fields only. No password hashes, paid balance, admin role or plan field. |
+| `progress_v2/{uid}` | Owner syncs sanitized learning history, net practice tokens and unlocked sections. This is self-reported learning data. |
+| `orders_v2/{orderId}` | Owner creates one pending receipt with a fixed package and can read their own orders. Admin reviews it once. |
+| `migration_requests_v2/{uid}` | Owner submits old-account claims once. Admin chooses the reviewed credit and PRO+ award. |
+| `wallets_v2/{uid}` | Owner reads cumulative approved credits and PRO+. Writes require an allowlisted admin and a matching atomic ledger/source change. |
+| `ledger_v2/{eventId}` | Immutable deterministic event for each approved order or migration. |
+| Legacy `profiles/{email}` and `orders/{id}` | Retained read only at cutover. Legacy profiles are readable by their verified email owner or an admin; legacy orders by admins only. |
+
+Ordinary order queries include a UID equality constraint and paginate. They do not download every user's receipts and filter them in the interface. The supplied indexes support the query used by the actual REST client.
+
+Approval is one `documents:commit`: review the pending source, create the deterministic ledger entry, and update its owner's wallet by the exact approved amount. Rules validate the three resulting documents with `getAfter()`. Document revision and create-only preconditions prevent stale overwrites and duplicate events. A source cannot be reviewed twice, a ledger cannot be edited, and a credit cannot be copied into a second wallet. Rejection creates no credit. A retry reads the canonical final state; an uncertain network response is not displayed as confirmed success.
+
+The fixed receipt packages are 50 tokens for 5,000 UZS, 100 for 10,000 UZS, and 300 for 20,000 UZS. An administrator still checks actual payment evidence before approval. A receipt upload alone does not establish payment.
+
+### Cumulative credit accounting
+
+The wallet is cumulative and administrator-controlled. Learning progress carries the net local reward/spending component:
 
 ```js
-TarixAuth.configure({ enabled: false, projectId: CONFIG.firebase.projectId });
+// Save progress.
+practiceTokens = state.tokens - state.appliedPurchasedCredits;
 
-// Only after native configuration and database migration are verified:
-// const identity = await TarixAuth.signIn();
-// const headers = await TarixAuth.getAuthHeaders();
+// Restore the same verified account.
+state.tokens = progress.practiceTokens + wallet.purchasedCredits;
+state.appliedPurchasedCredits = wallet.purchasedCredits;
 ```
 
-| API | Result |
-| --- | --- |
-| `configure({enabled, projectId})` | Clears cached session privileges; default is disabled. |
-| `restore()` | Restores the native SDK session, or returns null when signed out/disabled. |
-| `signIn()` | Opens the native Google flow and returns a verified identity. |
-| `signOut()` | Clears cached privileges and signs out of the native SDK. |
-| `getSession()` | Returns the current immutable identity; returns null after expiry. |
-| `isVerifiedFor(email)` | Matches the current verified identity to a selected local profile. |
-| `isAdmin()` | Checks the signed Firebase custom claim `admin === true`. |
-| `getAuthHeaders(forceRefresh = false)` | Returns a Firebase ID token as the `Authorization` header. |
+`practiceTokens` can be negative after purchased tokens have been spent. Applying the full cumulative wallet again on each refresh would duplicate credits. The application guards state application against account changes, in addition to the request guards in `cloud.js`. Self-reported progress and legacy claims cannot grant server-authorized PRO+.
 
-Identity fields are `uid`, `email`, `emailVerified`, `displayName`, `admin`, `proPlus` and `expiresAt`. Credentials are not returned in this object or written to JavaScript storage. Token refresh failure removes cached privileges. In enabled mode an unavailable plugin, invalid identity, expired session or failed refresh must stop the cloud operation. Never retry it as an unauthenticated request.
+## Existing profiles and backups
 
-An administrator view must also check `isVerifiedFor(S.user.email)` so that switching a local profile cannot retain another account's administrator UI. UI visibility alone is not authorization: Firestore rules or the trusted backend must validate the same signed identity for every privileged action.
+Local profiles remain usable for offline learning when Google configuration or cloud access is unavailable. A local profile/password is separate from a verified Google cloud identity. Google may link an older profile only after verifying the same email address.
 
-## Native activation requirements
+On the first verified transition of a profile without local `schemaVersion: 2`, the application archives the old mixed token balance and PRO+ value as `legacyClaim`, preserves learning results and unlocked sections, and initializes the new net practice balance at zero. Local v2 practice state retains its already-separated balance. A typed cloud `profiles_v2` document is v2 by collection identity; it need not contain the local-only schemaVersion field.
 
-1. Register Firebase Android application package **`uz.tarix.test`** in project **`tarix-testlari`**. Add the SHA-1 certificate fingerprint for each APK signing identity that will be used. A Play-distributed app also needs its Play App Signing certificate registered.
-2. Download the updated **`google-services.json`** after enabling Google sign-in and registering fingerprints. Place it in `android/app/`. It must identify the correct package and project and contain the OAuth Web client configuration. A web API key alone is insufficient.
-3. Install a published `@capacitor-firebase/authentication` version compatible with this repository's Capacitor major version. On 2026-12-12, the workspace registry returned latest version **8.7.0**, with peers `@capacitor/core >=8.0.0` and `firebase ^12.6.0`. The maintainer site lists a 9.x line, but an explicit `@9` lookup returned E404. Pin and build the actually available package instead of using `--force` or `--legacy-peer-deps` to hide a mismatch.
-4. Configure `plugins.FirebaseAuthentication` in `capacitor.config.json` with `skipNativeAuth: false` and `providers: ["google.com"]`. The plugin's Android Google setup also requires `rgcfaIncludeGoogle = true` in `android/variables.gradle`.
-5. Add the compatible Google services Gradle plugin to the project build configuration. The current root `android/build.gradle` does not declare it. The existing conditional apply in `android/app/build.gradle` is not enough by itself. Do not catch and ignore a malformed or mismatched configuration in a production build.
-6. Run `npx cap sync android`, build, and test on a device with Google Play services. Test success, cancellation, offline start, account switch, expired/revoked sessions and sign-out. The inspected 8.7.0 package unconditionally constructs its Firebase authentication implementation in `load()` and calls `FirebaseAuth.getInstance()` in its constructor. Its Google handler also reads `default_web_client_id` on construction. This initialization happens before the JavaScript feature flag can protect the preview; keep the package absent until real configuration is available, or explicitly exclude native registration from unconfigured preview builds.
+The legacy cloud reader checks the embedded email, strips passwords and roles, and returns sanitized learning data plus `claimedTokens` and `claimedProPlus`. These values are evidence for an explicit migration request. An administrator reviews the claim and approves the amount and entitlement through the atomic ledger path. The application does not automatically convert a legacy balance or local PRO+ flag into a paid right.
 
-No native authentication package or Gradle configuration was added by the prepared boundary module. Consequently it deliberately returns an unavailable/setup error if enabled in the current preview APK. Desktop web Google login is not implemented by this module.
+The app includes export/import of a versioned JSON learning backup. Import must match the current profile email and merges learning history. It does not overwrite credentials, account identity, current token balance, paid entitlements or a server review. Old mixed balance/PRO+ values can be retained as claims for review. The Android file picker/save bridge and browser fallback have separate device-validation requirements.
 
-## Data ownership before enabling cloud authentication
+Back up live legacy records before deployment. The new rules freeze legacy client writes and remove anonymous legacy reads, so older APK cloud operations will stop at cutover. Coordinate that change with a tested authenticated APK and a supported migration/update path. The original APK's signing key remains necessary for a compatible in-place update of its package; side-by-side preview installation preserves the original installation.
 
-Do not deploy owner-only rules over the current JSON payload and assume the payment model is secure. That payload contains fields which the owner must not be able to grant themselves, and rules cannot inspect the JSON string as a trusted typed map.
+## Verification and remaining activation work
 
-Use a new schema alongside the existing collections, with a versioned migration:
+Completed local cloud verification: **17 Firestore emulator tests** (including three tests using the shipped REST client against the actual rules) and **19 isolated cloud client tests**. They cover ownership, forged privileges, exact packages, atomicity, duplicate review, concurrent balance conflicts, cross-wallet injection, migration grants, session changes and retry handling. Emulator credentials and data stay in the fixed demo project.
 
-| Data | Ownership and allowed client access |
-| --- | --- |
-| `profiles_v2/{uid}` | Authenticated owner may read/write a small allowlisted set of display fields. Exclude balance, plan, admin claims and password hashes. |
-| `progress_v2/{uid}` | Owner may sync learning progress. Treat offline scores as self-reported progress, not proof of a purchased entitlement. |
-| `wallets_v2/{uid}` | Owner may read. A trusted backend alone changes balance, purchase ledger and entitlements. |
-| `orders_v2/{orderId}` | Owner may create a typed, validated pending order and read their own orders. Owner cannot approve, reject, change price or change recipient. |
-| Legacy `profiles` and `orders` | Back up first. Freeze migration inputs; do not let a new client replace them with an empty or partial v2 profile. |
+Run the current release and emulator suites:
 
-Create trusted administrator claims with Firebase Admin SDK in an authenticated administrative environment. Do not include service account credentials, an admin claim setter or a private signing key in the APK or repository. The current JavaScript email allowlist is not a server authorization mechanism.
+```sh
+npm test
+npm --prefix firebase ci
+npm --prefix firebase test
+```
 
-For ordinary users, order queries must include an owner/UID constraint; Firestore rules are not filters. Listing every order and filtering by email in the browser exposes other users' data if the server permits the list.
+The current local root suite passed **117/117 tests**, including strict 2.0.0 version alignment and APK code 3 compatibility. CI Android compilation and new APK inspection are still pending. Local simulations and emulator success do not establish that a physical device has authenticated against the production project.
 
-## Preserve existing users
+Remaining project-specific evidence includes the matching Google JSON and enabled provider, a successful signed APK build, device sign-in/cancellation/sign-out/account-switch checks, a recoverable legacy-data backup, live rules/index deployment, and a verified owner/admin payment flow. The deployed rules must be checked using both an ordinary user and an administrator. No live deployment is implied by the presence of these files.
 
-Before migration, retain a backup of the existing cloud data and preserve the existing `tarix`, `tarix_profiles` and `tarix_orders` device storage keys. A native identity should link to a legacy email only after Google has verified that same address.
-
-Retain local history when authentication is unavailable; a failed cloud response must not turn an existing profile into a new empty account. Keep local progress separate from any server balance or entitlement. A client-created legacy `plan`, `tokens` or `creditedOrders` value is useful migration evidence, but must not automatically grant purchased rights on the new backend. Review/import legitimate purchases and existing manually granted PRO+ rights through a trusted administrative migration.
-
-Old APKs cannot send Firebase ID tokens. Tightening live legacy rules will therefore stop their cloud operations. Coordinate the rule switch with a verified new APK and a supported update path; do not silently break deployed clients before the replacement is ready.
-
-## Payment approval invariants
-
-A trusted approval operation must verify the administrator token, read the authoritative pending order, derive the amount from an approved package definition, and atomically update the order, wallet and a ledger entry keyed by order ID. Repeating approval must not add credit twice. Reject invalid state transitions and client attempts to alter recipient or package. A successful HTTP response is required before the UI says the receipt was submitted or approved.
-
-Using a trusted backend may require project/service setup beyond the current free Firebase configuration. Prepare the implementation and deployment configuration first; do not silently enable billing or deploy a paid service to bypass a missing setup step.
-
-## Release evidence still required
-
-- Native dependency successfully installed and APK compiled with the real project configuration.
-- Google authentication exercised on the actual signing identity and a device.
-- Firestore emulator tests covering unauthenticated access, cross-user access, forged administrator/plan fields and valid owner operations.
-- Payment transaction tests covering duplicate approval and concurrent requests.
-- Dry-run migration report and recoverable backup of legacy records.
-- Live rules and backend deployed, then verified using ordinary and administrator accounts.
-
-Until these are complete, keep secure mode disabled and label the APK as a preview. The module tests prove its boundary behavior, not completion of the backend migration.
+See [firebase/README.md](../firebase/README.md) for the complete API, schema and explicit deployment command. See [signed-updates.md](signed-updates.md) for signed OTA publishing; authentication, cloud and native changes require a compatible APK even when application assets can update over the air.
 
 ## Primary documentation
 
 - [Firebase Google authentication on Android](https://firebase.google.com/docs/auth/android/google-signin)
-- [Capacitor Firebase Authentication maintained API and compatibility](https://capawesome.io/docs/sdks/capacitor/firebase/authentication/)
-- [Plugin Google setup](https://github.com/capawesome-team/capacitor-firebase/blob/main/packages/authentication/docs/setup-google.md)
 - [Firestore REST authentication](https://firebase.google.com/docs/firestore/use-rest-api)
-- [Firestore security rule conditions](https://firebase.google.com/docs/firestore/security/rules-conditions)
-- [Firestore queries and security rules](https://firebase.google.com/docs/firestore/security/rules-query)
-- [Firebase custom administrator claims](https://firebase.google.com/docs/auth/admin/custom-claims)
+- [Firestore rule conditions and atomic operations](https://firebase.google.com/docs/firestore/security/rules-conditions)
+- [Firestore REST writes, transforms and preconditions](https://firebase.google.com/docs/firestore/reference/rest/v1/Write)
+- [Firestore emulator tests](https://firebase.google.com/docs/firestore/security/test-rules-emulator)
+- [Android signing and update identity](https://developer.android.com/studio/publish/app-signing)

@@ -1,0 +1,13 @@
+{
+  "indexes": [
+    { "collectionGroup": "orders_v2", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "uid", "order": "ASCENDING" },
+      { "fieldPath": "createdAt", "order": "DESCENDING" }
+    ] }
+  ],
+  "fieldOverrides": [
+    { "collectionGroup": "orders_v2", "fieldPath": "receipt", "indexes": [] },
+    { "collectionGroup": "profiles_v2", "fieldPath": "avatar", "indexes": [] },
+    { "collectionGroup": "progress_v2", "fieldPath": "results", "indexes": [] }
+  ]
+}

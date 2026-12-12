@@ -20,6 +20,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(FirebaseAuthenticationPlugin.class);
+        registerPlugin(TarixBackupPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(
             this,
