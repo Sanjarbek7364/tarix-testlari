@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "866359633535",
+    "project_id": "tarix-testlari",
+    "storage_bucket": "tarix-testlari.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:866359633535:android:9ce5ab717afb172b36814a",
+        "android_client_info": {
+          "package_name": "uz.tarix.test.preview"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "866359633535-4gp5dur5cet54jtojj74p2fm6qgjg9jm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBbjXaBDqNRDfupDpeCWgMCwtBTBXdeJaU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "866359633535-4gp5dur5cet54jtojj74p2fm6qgjg9jm.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
