@@ -1,6 +1,6 @@
 {
   "name": "tarix-testlari",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Papka tuzilishi: `www/` – tayyor veb-ilova (offline ishlaydi, PWA). - `www/data/books.js` – barcha savollar (yangi mavzu shu yerga qo'shiladi) - `www/data/config.js` – token narxlari, taymer (25 daq.), to'g'ri/xato tokenlar",
   "main": "index.js",
   "scripts": {
