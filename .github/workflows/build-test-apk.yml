@@ -24,6 +24,13 @@ jobs:
           # Preview builds only. Production must use the original release key.
           path: ~/.android/debug.keystore
           key: tarix-preview-signing-v1
+      - name: Prepare the preview signing key
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -noprompt -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Tarix Preview,O=Tarix Testlari,C=UZ"
+          fi
+          echo "TARIX_PREVIEW_KEYSTORE=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
