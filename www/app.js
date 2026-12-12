@@ -231,7 +231,7 @@ const save=()=>{
 
 const app=document.getElementById("app");
 let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home",allowBrowserBack=false,navSeq=0,lastPresencePing=0,ADMIN_USERS_CACHE=null;
-const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"2.0.0");
+const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"2.0.1");
 const isSingleGrade=g=>Number(g)===6;
 const isProPlus=uOrEmail=>{
   const u=typeof uOrEmail==="string"?{email:uOrEmail}:(uOrEmail||S.user);
@@ -395,27 +395,116 @@ function calcStats(){
 }
 
 // ===== YANGILASH =====
+const APK_RELEASE_URL="https://raw.githubusercontent.com/Sanjarbek7364/tarix-testlari/main/www/apk-release.json";
+const APK_RELEASE_KEY_ID="tarix-ota-p256-20261212";
+const APK_RELEASE_PUBLIC_KEY={kty:"EC",crv:"P-256",x:"D1I1c2eDTyK3KA6NMabnje_HZihaI-aGybnW4MuPHho",y:"sB2wD6kTnv0VDlxbveHnCc1fA8EP4_gdDAepfJ3nXWg"};
+let activeApkUpdater=null;
+function nativeApkUpdater(){
+  const cap=window.Capacitor;
+  if(!cap?.isNativePlatform?.()||!cap.isPluginAvailable?.("TarixApkUpdater"))return null;
+  return cap.Plugins?.TarixApkUpdater||cap.registerPlugin?.("TarixApkUpdater")||null;
+}
+async function fetchVerifiedApkRelease(){
+  if(!window.crypto?.subtle)throw new Error("Yangilanish imzosini tekshirib bo‘lmadi.");
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+  try{
+    const response=await fetch(APK_RELEASE_URL+"?t="+Date.now(),{cache:"no-store",redirect:"error",signal:controller.signal});
+    if(!response.ok)throw new Error("APK yangilanishini tekshirib bo‘lmadi. Internetni tekshirib qayta urining.");
+    const text=await response.text();
+    if(text.length>65536)throw new Error("Yangilanish ma’lumoti noto‘g‘ri.");
+    const envelope=JSON.parse(text);
+    const decode=value=>{
+      if(typeof value!=="string"||!value.length||!/^[A-Za-z0-9_-]+$/.test(value))throw new Error("Yangilanish imzosi noto‘g‘ri.");
+      const raw=atob(value.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-value.length%4)%4));
+      if(btoa(raw).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")!==value)throw new Error("Yangilanish imzosi noto‘g‘ri.");
+      return Uint8Array.from(raw,c=>c.charCodeAt(0));
+    };
+    if(!envelope||Array.isArray(envelope)||Object.keys(envelope).length!==4||envelope.algorithm!=="ECDSA-P256-SHA256"||envelope.keyId!==APK_RELEASE_KEY_ID||typeof envelope.payload!=="string"||envelope.payload.length>65536||typeof envelope.signature!=="string"||envelope.signature.length!==86)throw new Error("APK yangilanishi tasdiqlanmadi.");
+    const payload=decode(envelope.payload),signature=decode(envelope.signature);
+    if(signature.length!==64)throw new Error("APK yangilanishi tasdiqlanmadi.");
+    const key=await crypto.subtle.importKey("jwk",APK_RELEASE_PUBLIC_KEY,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
+    if(!await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},key,signature,payload))throw new Error("APK yangilanishi tasdiqlanmadi.");
+    const release=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(payload));
+    const keys=["format","kind","keyId","packageName","channel","versionName","versionCode","bytes","sha256","url","minSdk","notes"];
+    if(!release||Array.isArray(release)||Object.keys(release).length!==keys.length||!keys.every(k=>Object.hasOwn(release,k))||release.format!==1||release.kind!=="android-apk"||release.keyId!==APK_RELEASE_KEY_ID||release.packageName!=="uz.tarix.test.preview"||release.channel!=="preview"||
+      !Number.isSafeInteger(release.versionCode)||release.versionCode<4||release.versionCode>2147483647||typeof release.versionName!=="string"||release.versionName.length>64||!/^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9][A-Za-z0-9.-]{0,31})?$/.test(release.versionName)||
+      !Number.isSafeInteger(release.bytes)||release.bytes<1||release.bytes>100*1024*1024||typeof release.sha256!=="string"||!/^[a-f0-9]{64}$/.test(release.sha256)||
+      !Number.isSafeInteger(release.minSdk)||release.minSdk<26||release.minSdk>100||typeof release.notes!=="string"||release.notes.length>4000||
+      typeof release.url!=="string"||release.url.length>1000||!/^https:\/\/raw\.githubusercontent\.com\/Sanjarbek7364\/tarix-testlari\/[a-f0-9]{40}\/releases\/apk\/[1-9][0-9]*\/[A-Za-z0-9][A-Za-z0-9._-]{0,160}\.apk$/.test(release.url))throw new Error("APK yangilanishi ushbu ilovaga mos emas.");
+    const pathCode=release.url.match(/\/releases\/apk\/([1-9][0-9]*)\//)?.[1];
+    if(pathCode!==String(release.versionCode))throw new Error("APK manzili versiyaga mos emas.");
+    return Object.freeze(release);
+  }catch(e){if(e.name==="AbortError")throw new Error("Yangilanish serveri javob bermadi. Qayta urinib ko‘ring.");throw e}
+  finally{clearTimeout(timer)}
+}
+async function cancelApkUpdate(){
+  if(activeApkUpdater)await activeApkUpdater.cancel().catch(()=>{});
+}
+async function allowApkUpdates(btnId,msgId){
+  const plugin=nativeApkUpdater();if(!plugin||updating)return;
+  const button=document.getElementById(btnId),message=document.getElementById(msgId);
+  updating=true;if(button)button.disabled=true;
+  let allowed=false;
+  try{
+    const result=await plugin.requestInstallPermission();allowed=result?.allowed===true;
+    if(!allowed&&message){message.textContent="Yangilashga ruxsat berilmadi. Qayta urinish uchun «Yangilash»ni bosing.";message.className="upd-msg"}
+  }catch(e){if(message){message.textContent=e.message||"Ruxsat sozlamasini ochib bo‘lmadi.";message.className="upd-msg err"}}
+  finally{updating=false;if(button)button.disabled=false}
+  if(allowed)await checkUpdate(btnId,msgId);
+}
 async function checkUpdate(btnId,msgId){
-  if(updating||!window.TARIX_UPDATER)return;
+  if(updating)return;
   const btn=document.getElementById(btnId),msg=document.getElementById(msgId);
   updating=true;if(btn)btn.disabled=true;
   const setMsg=(txt,cls)=>{if(msg){msg.textContent=txt;msg.className="upd-msg"+(cls?" "+cls:"")}};
   const setBtn=(html)=>{if(btn)btn.innerHTML=html};
+  let listener=null,permissionPrompt=null;
   try{
+    setMsg("Yangilanish tekshirilmoqda…");
+    const plugin=nativeApkUpdater();
+    if(plugin){
+      const available=await plugin.checkStatus();
+      if(available.status==="available"){
+        activeApkUpdater=plugin;
+        if(typeof plugin.addListener==="function")listener=await plugin.addListener("updateProgress",event=>{
+          const percentage=Number.isFinite(event?.percent)?Math.max(0,Math.min(100,Math.floor(event.percent))):0;
+          const phase=event?.phase==="verifying"?"Fayl tekshirilmoqda…":"APK yuklanmoqda: "+percentage+"%";
+          setBtn(`${ICO.refresh}<span>${esc(phase)}</span>`);
+          if(msg){msg.innerHTML=`${esc(phase)} <button type="button" class="mini-btn" onclick="cancelApkUpdate()">Bekor qilish</button>`;msg.className="upd-msg"}
+        });
+        const result=await plugin.downloadAndInstall();
+        if(result.status==="permissionRequired"){
+          setMsg("Android yangilanish o‘rnatishga ruxsat so‘raydi. Ruxsatdan so‘ng shu oynaga qayting.");
+          permissionPrompt={title:"Ilovani yangilashga ruxsat",message:"Android sozlamasida shu ilovaga yangilanish o‘rnatishga ruxsat bering. Keyin orqaga qayting — APK yuklanadi, tekshiriladi va o‘rnatish oynasi ochiladi.",confirmText:"Ruxsat berish",cancelText:"Keyinroq",onConfirm:()=>allowApkUpdates(btnId,msgId)};
+          return;
+        }
+        if(result.status==="installerOpened"){
+          setMsg("Android o‘rnatish oynasi ochildi. Yangilashni o‘sha oynada tasdiqlang. Natijalar saqlanib qoladi.","ok");
+          return;
+        }
+        if(result.status!=="current")throw new Error("APK o‘rnatish oynasini ochib bo‘lmadi.");
+      }else if(available.status!=="current")throw new Error("Yangilanish holatini aniqlab bo‘lmadi.");
+    }else if(window.Capacitor?.isNativePlatform?.()){
+      // APK code3 has no download bridge. This signed bootstrap is deliberately
+      // kept inside app.js so code3 can receive it through its existing WebOTA.
+      const release=await fetchVerifiedApkRelease();
+      setMsg("v"+release.versionName+" APK yuklash oynasi ochilmoqda. Fayl yuklangach, uni ochib Androidda yangilashni tasdiqlang.","ok");
+      window.location.href=release.url;
+      return;
+    }
+    if(!window.TARIX_UPDATER)throw new Error("Yangilash xizmati ochilmadi. Ilovani qayta oching.");
     const res=await window.TARIX_UPDATER.update(txt=>setBtn(`${ICO.refresh} <span>${esc(txt)}</span>`));
     if(res.updated){
       setBtn(`${ICO.check} <span>Yangilandi!</span>`);
       setMsg("v"+res.version+" yuklandi"+(res.notes?" ("+res.notes+")":"")+". Ilova qayta ochilmoqda...","ok");
       setTimeout(()=>location.reload(),900);
-    }else{
-      setBtn(`${ICO.refresh} <span>Yangilash (${verLabel()})</span>`);
-      setMsg("Sizda eng so‘nggi versiya ("+verLabel()+") o‘rnatilgan.","ok");
-    }
+    }else setMsg("Sizda eng so‘nggi versiya ("+verLabel()+") o‘rnatilgan.","ok");
   }catch(err){
-    setBtn(`${ICO.refresh} <span>Yangilash (${verLabel()})</span>`);
-    setMsg(err&&err.message?err.message:"Yangilashda xatolik yuz berdi.","err");
+    setMsg(err&&err.message?err.message:"Yangilashda xatolik yuz berdi.",/cancelled/i.test(err?.code||"")?"":"err");
   }finally{
-    updating=false;if(btn)btn.disabled=false;
+    if(listener&&typeof listener.remove==="function"){try{await listener.remove()}catch(e){}}
+    activeApkUpdater=null;updating=false;if(btn){btn.disabled=false;setBtn(`${ICO.refresh} <span>Yangilash (${verLabel()})</span>`)}
+    if(permissionPrompt)showModal(permissionPrompt);
   }
 }
 
@@ -564,6 +653,23 @@ function importBackupData(data){
     if(Number.isSafeInteger(amount)&&Math.abs(amount)<=1000000000)S.legacyClaim={claimedTokens:amount,claimedProPlus:data.legacyClaim.claimedProPlus===true,source:"imported-backup"};
   }
   save();
+}
+function openBackupTextImport(){
+  if(!S.user){auth();return}
+  closeModal();
+  const wrap=document.createElement("div");wrap.id="tarix-modal";wrap.className="modal-backdrop";
+  wrap.innerHTML=`<div class="modal-card left" role="dialog" aria-modal="true"><h3 class="modal-title">Avvalgi natijalarni tiklash</h3><p class="modal-msg">Eski ilovada nusxalangan zaxira matnini shu yerga joylang. Joriy profilingizning emaili avvalgi profilingiz bilan bir xil bo‘lishi kerak.</p><textarea id="backup-paste" class="field-input" rows="7" maxlength="3000000" placeholder="Zaxira matni"></textarea><div id="backup-paste-error" class="field-err"></div><div class="modal-actions"><button class="btn btn-secondary" data-act="cancel">Bekor qilish</button><button class="btn btn-primary" data-act="import">Natijalarni tiklash</button></div></div>`;
+  wrap.addEventListener("click",event=>{
+    const action=event.target?.closest("[data-act]")?.getAttribute("data-act");
+    if(event.target===wrap||action==="cancel"){closeModal();return}
+    if(action!=="import")return;
+    try{
+      const value=document.getElementById("backup-paste")?.value||"";
+      if(value.length>3000000)throw new Error("Zaxira matni juda katta.");
+      importBackupData(JSON.parse(value));closeModal();profile("account","Avvalgi test natijalari va ochilgan bo‘limlar tiklandi.");
+    }catch(e){const target=document.getElementById("backup-paste-error");if(target)target.textContent=e.message||"Zaxira matni noto‘g‘ri."}
+  });
+  document.body.appendChild(wrap);
 }
 async function importBackup(input){
   const file=input?.files?.[0];if(!file)return;
@@ -2043,7 +2149,7 @@ function profile(tab,notice="",noticeTone="ok"){
         <button type="button" class="btn btn-secondary" style="margin-top:12px" onclick="retryCloudConnection(this)">${hasCloud?"Hisobni sinxronlash":verifiedSession()?"Bulutga qayta ulanish":"Google hisobini ulash"}</button>
       </div>
       ${migrationHtml}
-      <div class="card account-card"><div class="card-title">Natijalar zaxirasi</div><p>Natijalar va ochilgan bo‘limlarni faylga saqlang. Sotib olingan tokenlar va PRO+ Google hisobingiz orqali tiklanadi.</p><div class="btn-stack"><button class="btn btn-secondary" onclick="exportBackup()">Zaxira faylini saqlash</button><label class="btn btn-secondary backup-import">Zaxiradan tiklash<input type="file" accept="application/json,.json" onchange="importBackup(this)"></label></div></div>
+      <div class="card account-card"><div class="card-title">Natijalar zaxirasi</div><p>Natijalar va ochilgan bo‘limlarni faylga saqlang. Sotib olingan tokenlar va PRO+ Google hisobingiz orqali tiklanadi.</p><div class="btn-stack"><button class="btn btn-secondary" onclick="exportBackup()">Zaxira faylini saqlash</button><label class="btn btn-secondary backup-import">Zaxiradan tiklash<input type="file" accept="application/json,.json" onchange="importBackup(this)"></label><button class="btn btn-secondary" onclick="openBackupTextImport()">Zaxira matnini joylash</button></div></div>
       ${isAdmin()?`<button type="button" class="btn btn-secondary" style="margin-bottom:10px" onclick="adminMigrations()">Avvalgi hisoblarni ko‘chirish</button><button type="button" class="admin-alert users" style="margin-bottom:0" onclick="adminUsers()">
         <div><div style="font-weight:800;font-size:14.5px">👥 Admin paneli · Foydalanuvchilar</div><div style="font-size:12.5px;margin-top:2px">Jami foydalanuvchilar soni va faolligini ko‘rish</div></div>
         <span class="admin-badge blue">Ochish</span>

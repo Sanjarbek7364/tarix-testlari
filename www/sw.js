@@ -1,4 +1,4 @@
-const V="tarix-v20";
+const V="tarix-v21";
 const FILES=["./","index.html","boot.js","auth.js","cloud.js","version.json","style.css","app.js","data/config.js","data/books.js","manifest.webmanifest","icons/icon-192.png","icons/icon-512.png"];
 const APP_URLS=new Set(FILES.map(file=>new URL(file,self.location.href).href));
 

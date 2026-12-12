@@ -1,5 +1,5 @@
 {
-  "version": "2.0.0",
+  "version": "2.0.1",
   "minApkCode": 3,
-  "notes": "Google hisobi, shaxsiy bulut zaxirasi, tekshirilgan to‘lovlar va imzolangan yangilanishlar."
+  "notes": "Yangilash tugmasi orqali APKni yuklash va o‘rnatish; eski natijalarni zaxira matnidan tiklash."
 }
