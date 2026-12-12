@@ -1,5 +1,30 @@
-const V="tarix-v15";const FILES=["./","index.html","boot.js","version.json","style.css","app.js","data/config.js","data/books.js","manifest.webmanifest","icons/icon-192.png","icons/icon-512.png"];
-self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)));self.skipWaiting()});
-self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))));self.clients.claim()});
-// Faqat o'z domenidagi fayllarni keshlaydi; GitHub OTA so'rovlarini keshlamaydi
-self.addEventListener("fetch",e=>{if(e.request.method!=="GET"||!e.request.url.startsWith(self.location.origin))return;e.respondWith(fetch(e.request).then(r=>{const c=r.clone();caches.open(V).then(x=>x.put(e.request,c));return r}).catch(()=>caches.match(e.request)))});
+const V="tarix-v16";
+const FILES=["./","index.html","boot.js","auth.js","version.json","style.css","app.js","data/config.js","data/books.js","manifest.webmanifest","icons/icon-192.png","icons/icon-512.png"];
+const APP_URLS=new Set(FILES.map(file=>new URL(file,self.location.href).href));
+
+self.addEventListener("install",event=>{
+  event.waitUntil(caches.open(V).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting()));
+});
+self.addEventListener("activate",event=>{
+  event.waitUntil(caches.keys()
+    .then(keys=>Promise.all(keys.filter(key=>key.startsWith("tarix-")&&key!==V).map(key=>caches.delete(key))))
+    .then(()=>self.clients.claim()));
+});
+
+// Keep one complete packaged version offline; GitHub OTA and account data are
+// never cached here. A failed HTTP response must not replace a working asset.
+self.addEventListener("fetch",event=>{
+  if(event.request.method!=="GET")return;
+  const url=new URL(event.request.url);
+  if(url.origin!==self.location.origin)return;
+  url.search="";
+  if(!APP_URLS.has(url.href))return;
+  event.respondWith((async()=>{
+    const cache=await caches.open(V);
+    const saved=await cache.match(url.href);
+    if(saved)return saved;
+    const response=await fetch(event.request);
+    if(response.ok)await cache.put(url.href,response.clone()).catch(()=>{});
+    return response;
+  })());
+});

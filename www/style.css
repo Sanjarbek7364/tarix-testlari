@@ -2558,17 +2558,16 @@ body { line-height:1.55; }
 .card { min-height:68px; }
 .adm-user-card { padding:16px; }
 .adm-user-info { min-width:0; flex:1; }
-.adm-user-mail { overflow-wrap:anywhere; }
+.adm-user-mail { overflow-wrap:anywhere; white-space:normal; }
 .adm-user-meta { display:flex; flex-wrap:wrap; gap:8px; }
 .adm-chip { border-radius:999px; padding:5px 10px; }
 .adm-switch { gap:8px; }
 .bnav { box-shadow:0 -5px 24px rgba(20,43,74,.07); }
 button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible { outline:3px solid #2563eb; outline-offset:3px; }
 @media (prefers-reduced-motion:reduce) {
- *,*::before,*::after { animation-duration:.01ms!important; transition-duration:.01ms!important; scroll-behavior:auto!important; }
+ *,*::before,*::after { animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; scroll-behavior:auto!important; }
 }
 @media (max-width:360px) {
  #app { padding-left:12px; padding-right:12px; }
- .adm-switch { flex-wrap:wrap; }
- .adm-switch-btn { flex:1 1 100%; }
+ .adm-switch { grid-template-columns:1fr; }
 }

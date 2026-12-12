@@ -14,5 +14,8 @@
     "@capacitor/android": "^9.1.0",
     "@capacitor/cli": "^9.1.0",
     "@capacitor/core": "^9.1.0"
+  },
+  "overrides": {
+    "tar": "8.1.7"
   }
 }

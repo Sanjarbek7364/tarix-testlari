@@ -23,6 +23,13 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // Install previews beside the existing app to preserve its data.
+            applicationIdSuffix ".preview"
+            versionNameSuffix "-preview"
+            resValue "string", "app_name", "Tarix testlari — Sinov"
+            resValue "string", "title_activity_main", "Tarix testlari — Sinov"
+        }
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

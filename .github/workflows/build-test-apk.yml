@@ -18,6 +18,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Reuse preview signing identity
+        uses: actions/cache@v4
+        with:
+          # Preview builds only. Production must use the original release key.
+          path: ~/.android/debug.keystore
+          key: tarix-preview-signing-v1
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
@@ -31,6 +37,6 @@ jobs:
         working-directory: android
       - uses: actions/upload-artifact@v4
         with:
-          name: tarix-testlari-test-apk
+          name: tarix-testlari-preview-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error

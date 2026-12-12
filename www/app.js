@@ -45,45 +45,100 @@ function loadLocalOrders(){
   try{const a=JSON.parse(localStorage.getItem(ORDERS_KEY));return Array.isArray(a)?a:[]}catch(e){return []}
 }
 function saveLocalOrders(list){
-  try{localStorage.setItem(ORDERS_KEY,JSON.stringify(list))}catch(e){}
+  try{localStorage.setItem(ORDERS_KEY,JSON.stringify(list));return true}catch(e){return false}
 }
 function upsertLocalOrder(ord){
   const list=loadLocalOrders();
   const idx=list.findIndex(x=>x.id===ord.id);
   if(idx>=0)list[idx]=ord;else list.unshift(ord);
-  saveLocalOrders(list);
+  return saveLocalOrders(list);
+}
+let ORDER_SYNC_ERROR="";
+const validOrderId=id=>typeof id==="string"&&/^[A-Za-z0-9_-]{1,100}$/.test(id);
+async function fetchCloud(url,options={}){
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),15000);
+  try{
+    const res=await fetch(url,{...options,signal:controller.signal});
+    if(!res.ok){
+      const error=new Error(res.status===403||res.status===401
+        ?"Server so‘rovni qabul qilmadi. Qayta kirib, yana urinib ko‘ring."
+        :"Server bilan bog‘lanib bo‘lmadi ("+res.status+"). Qayta urinib ko‘ring.");
+      error.status=res.status;
+      throw error;
+    }
+    return res;
+  }catch(error){
+    if(error.name==="AbortError")throw new Error("Serverdan javob kelmadi. Internetni tekshirib, qayta urinib ko‘ring.");
+    throw error;
+  }finally{clearTimeout(timeout)}
 }
 async function cloudPushOrder(ord){
   const fb=CONFIG.firebase;
-  if(!fb||!fb.projectId||!fb.apiKey||!ord||!ord.id)return;
+  if(!fb||!fb.projectId||!fb.apiKey)throw new Error("Chek yuborish xizmati hozircha ulanmagan.");
+  if(!ord||!validOrderId(ord.id))throw new Error("Chek ma’lumoti noto‘g‘ri.");
   const docUrl=`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(fb.projectId)}/databases/(default)/documents/orders/${encodeURIComponent(ord.id)}?key=${encodeURIComponent(fb.apiKey)}`;
-  const payload={fields:{json:{stringValue:JSON.stringify(ord)},email:{stringValue:ord.email||""},status:{stringValue:ord.status||"pending"},createdAt:{integerValue:String(ord.createdAt||Date.now())}}};
-  try{await fetch(docUrl,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)})}catch(e){}
+  const pending=(ord.status||"pending")==="pending";
+  const readCurrent=async()=>{
+    const res=await fetchCloud(docUrl,{cache:"no-store"});
+    const document=await res.json();
+    const raw=document?.fields?.json?.stringValue;
+    let current;try{current=JSON.parse(raw)}catch(e){}
+    if(!current||current.id!==ord.id||normEmail(current.email)!==normEmail(ord.email))throw new Error("Chek ma’lumotlari mos kelmadi.");
+    return {...current,cloudUpdateTime:document.updateTime||"",deliveryState:"sent"};
+  };
+  let updateTime=ord.cloudUpdateTime||"";
+  if(!pending&&!updateTime){
+    const current=await readCurrent();
+    if(current.status!=="pending"||!current.cloudUpdateTime)throw new Error("Bu chek allaqachon ko‘rib chiqilgan. Ro‘yxatni yangilang.");
+    updateTime=current.cloudUpdateTime;
+  }
+  const {deliveryState,cloudUpdateTime,...remoteOrder}=ord;
+  const payload={fields:{json:{stringValue:JSON.stringify(remoteOrder)},email:{stringValue:ord.email||""},status:{stringValue:ord.status||"pending"},createdAt:{integerValue:String(ord.createdAt||Date.now())}}};
+  const precondition=pending?"&currentDocument.exists=false":"&currentDocument.updateTime="+encodeURIComponent(updateTime);
+  try{
+    await fetchCloud(docUrl+precondition,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+  }catch(error){
+    if(!pending||![409,412].includes(error.status))throw error;
+    // A lost response must not turn a completed payment back into a pending one.
+    const current=await readCurrent();
+    if(!["pending","approved","rejected"].includes(current.status)||
+      ["tokens","sum","createdAt","receipt"].some(key=>current[key]!==ord[key]))throw new Error("Bu chek raqami boshqa to‘lovga tegishli. Qayta yuborilmadi.");
+    Object.assign(ord,current);
+  }
+  return true;
 }
 async function cloudFetchOrders(){
   const fb=CONFIG.firebase;
+  ORDER_SYNC_ERROR="";
   if(!fb||!fb.projectId||!fb.apiKey)return [];
-  const url=`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(fb.projectId)}/databases/(default)/documents/orders?pageSize=100&key=${encodeURIComponent(fb.apiKey)}`;
+  const list=[],seenTokens=new Set();
+  let token="";
   try{
-    const res=await fetch(url,{cache:"no-store"});
-    if(!res.ok)return [];
-    const data=await res.json();
-    return (data.documents||[]).map(d=>{
-      const raw=d&&d.fields&&d.fields.json&&d.fields.json.stringValue;
-      try{return raw?JSON.parse(raw):null}catch(e){return null}
-    }).filter(Boolean);
-  }catch(e){return []}
+    do{
+      const url=`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(fb.projectId)}/databases/(default)/documents/orders?pageSize=100${token?"&pageToken="+encodeURIComponent(token):""}&key=${encodeURIComponent(fb.apiKey)}`;
+      const res=await fetchCloud(url,{cache:"no-store"});
+      const data=await res.json();
+      (Array.isArray(data.documents)?data.documents:[]).forEach(d=>{
+        const raw=d&&d.fields&&d.fields.json&&d.fields.json.stringValue;
+        try{const o=raw?JSON.parse(raw):null;if(o&&validOrderId(o.id))list.push({...o,deliveryState:"sent",cloudUpdateTime:d.updateTime||""})}catch(e){}
+      });
+      token=data.nextPageToken||"";
+      if(token&&seenTokens.has(token))throw new Error("Cheklar ro‘yxatini to‘liq yuklab bo‘lmadi.");
+      seenTokens.add(token);
+    }while(token);
+    return list;
+  }catch(e){ORDER_SYNC_ERROR="Cheklar yangilanmadi. Internetni tekshirib, qayta urinib ko‘ring. Hozir saqlangan ma’lumotlar ko‘rsatilmoqda.";return []}
 }
 async function getOrders(emailFilter=""){
   const local=loadLocalOrders();
   const remote=await cloudFetchOrders();
   const map=new Map();
-  local.forEach(o=>{if(o&&o.id)map.set(o.id,o)});
+  local.forEach(o=>{if(o&&validOrderId(o.id))map.set(o.id,o)});
   remote.forEach(o=>{
-    if(!o||!o.id)return;
+    if(!o||!validOrderId(o.id))return;
     const prev=map.get(o.id);
-    if(!prev||(o.reviewedAt||0)>=(prev.reviewedAt||0))map.set(o.id,o);
-    upsertLocalOrder(o);
+    if(!prev||(o.reviewedAt||0)>=(prev.reviewedAt||0)){map.set(o.id,o);upsertLocalOrder(o)}
   });
   let list=[...map.values()].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
   if(emailFilter){const em=normEmail(emailFilter);list=list.filter(o=>normEmail(o.email)===em)}
@@ -95,10 +150,11 @@ function reconcileApprovedOrders(orders){
   S.creditedOrders=Array.isArray(S.creditedOrders)?S.creditedOrders:[];
   let added=0;
   (orders||loadLocalOrders()).forEach(o=>{
-    if(o&&normEmail(o.email)===em&&o.status==="approved"&&!S.creditedOrders.includes(o.id)){
-      S.tokens+=(Number(o.tokens)||0);
+    const amount=o&&Number(o.tokens);
+    if(o&&validOrderId(o.id)&&normEmail(o.email)===em&&o.status==="approved"&&Number.isSafeInteger(amount)&&amount>0&&Number.isSafeInteger(Number(S.tokens)+amount)&&!S.creditedOrders.includes(o.id)){
+      S.tokens=Number(S.tokens)+amount;
       S.creditedOrders.push(o.id);
-      added+=(Number(o.tokens)||0);
+      added+=amount;
     }
   });
   if(added>0)save();
@@ -379,7 +435,7 @@ async function checkUpdate(btnId,msgId){
   }
 }
 
-// ===== KIRISH / GOOGLE PROFIL =====
+// ===== KIRISH / ILOVA PROFILI =====
 function auth(prefillName=""){
   clearTimers();closeModal();setNav("");
   app.innerHTML=`<div class="welcome"><div class="welcome-card">
@@ -392,8 +448,8 @@ function auth(prefillName=""){
       <input id="auth-name" class="field-input" type="text" autocomplete="nickname" maxlength="32" placeholder="Ismingiz yoki taxallusingiz" value="${esc(prefillName)}">
       <div id="auth-err" class="field-err"></div>
     </div>
-    <button type="button" class="btn-google" onclick="openGoogleSheet()">${ICO.google}<span>Profil orqali davom etish</span></button>
-    <div class="auth-hint">Yangi foydalanuvchiga boshlang‘ich <b>+${CONFIG.startTokens??10} token</b> beriladi. Avvalgi ism va Google emailingizni kiritsangiz, saqlangan profilingiz tiklanadi.</div>
+    <button type="button" class="btn-google" onclick="openGoogleSheet()">${ICO.navProf}<span>Email orqali kirish</span></button>
+    <div class="auth-hint">Yangi foydalanuvchiga boshlang‘ich <b>+${CONFIG.startTokens??10} token</b> beriladi. Saqlangan profil uchun avvalgi email va ilova parolingizni kiriting.</div>
     <button id="upd-w" class="upd-link" onclick="checkUpdate('upd-w','upd-w-msg')">${ICO.refresh}<span>Yangilash (${verLabel()})</span></button>
     <div id="upd-w-msg" class="upd-msg" role="status" aria-live="polite"></div>
   </div></div>`;
@@ -421,7 +477,7 @@ function openGoogleSheet(){
   </button>`).join("")}</div><div class="auth-divider">yoki boshqa email</div>`:"";
 
   wrap.innerHTML=`<div class="modal-card left" role="dialog" aria-modal="true">
-    <div class="modal-g-head">${ICO.google}<h3 class="modal-title">Hisobga kirish</h3></div>
+    <div class="modal-g-head">${ICO.navProf}<h3 class="modal-title">Ilova profiliga kirish</h3></div>
     <p class="modal-msg">${enteredName?`${esc(enteredName)} — profilni saqlash va tiklash uchun e-mail va parolingizni kiriting`:"Saqlangan hisobni tanlang yoki e-mail va parol kiriting"}</p>
     ${acctHtml}
     ${!enteredName?`<div class="field"><label class="field-label" for="g-name">Username / Ism</label><input id="g-name" class="field-input" type="text" maxlength="32" placeholder="Ismingizni kiriting"></div>`:""}
@@ -430,8 +486,9 @@ function openGoogleSheet(){
       <input id="g-email" class="field-input" type="email" inputmode="email" autocomplete="email" placeholder="example@gmail.com">
     </div>
     <div class="field">
-      <label class="field-label" for="g-pass">Parol</label>
+      <label class="field-label" for="g-pass">Ilova profilingiz paroli</label>
       <input id="g-pass" class="field-input" type="password" autocomplete="current-password" placeholder="Kamida 4 ta belgi">
+      <div class="auth-hint">Yangi profil uchun shu ilovaga alohida parol tanlang.</div>
       <div id="g-err" class="field-err"></div>
     </div>
     <div class="modal-actions">
@@ -547,7 +604,7 @@ function signOut(){
     icon:ICO.logout,
     tone:"danger",
     title:"Profildan chiqish",
-    message:"Joriy profil saqlanib qoladi. Keyin shu ism va Google email bilan qayta kirishingiz mumkin.",
+    message:"Joriy profil saqlanib qoladi. Keyin email va ilova parolingiz bilan qayta kirishingiz mumkin.",
     cancelText:"Bekor qilish",
     confirmText:"Chiqish",
     confirmClass:"btn-danger",
@@ -1099,6 +1156,8 @@ function compressReceipt(file){
 }
 
 function previewReceiptImg(src){
+  src=safeAvatarSrc(src);
+  if(!src)return;
   closeModal();
   const wrap=document.createElement("div");
   wrap.id="tarix-modal";
@@ -1115,7 +1174,9 @@ function previewReceiptImg(src){
 async function wallet(notice=""){
   if(!S.user){auth();return}
   clearTimers();closeModal();setNav("wallet");
+  const mySeq=navSeq,email=normEmail(S.user.email);
   const allOrders=await getOrders();
+  if(mySeq!==navSeq||!S.user||normEmail(S.user.email)!==email)return;
   const added=reconcileApprovedOrders(allOrders);
   if(added>0&&!notice)notice=`To‘lovingiz tasdiqlandi! Hisobingizga +${added} token qo‘shildi.`;
 
@@ -1141,18 +1202,20 @@ async function wallet(notice=""){
   const myOrdersHtml=myOrders.length?myOrders.map(o=>`<div class="ord-card">
     <div class="ord-head">
       <div>
-        <div class="ord-title">${o.tokens} ta token · ${Number(o.sum||0).toLocaleString("ru-RU")} so‘m</div>
+        <div class="ord-title">${esc(o.tokens)} ta token · ${Number(o.sum||0).toLocaleString("ru-RU")} so‘m</div>
         <div class="ord-meta">${esc(fmtDate(o.createdAt))}${o.note?" · "+esc(o.note):""}${o.status==="rejected"&&o.rejectReason?`<br><span style="color:var(--error)">Sabab: ${esc(o.rejectReason)}</span>`:""}</div>
       </div>
-      <span class="ord-status ${esc(o.status)}">${statusLbl(o.status)}</span>
+      <span class="ord-status ${esc(o.status)}">${o.deliveryState==="unsent"?"Yuborilmadi":statusLbl(o.status)}</span>
     </div>
-    ${o.receipt?`<img class="ord-thumb" src="${o.receipt}" alt="Chek" onclick="previewReceiptImg(this.src)">`:""}
+    ${safeAvatarSrc(o.receipt)?`<img class="ord-thumb" src="${safeAvatarSrc(o.receipt)}" alt="Chek" onclick="previewReceiptImg(this.src)">`:""}
+    ${o.deliveryState==="unsent"?`<button type="button" class="mini-btn" data-order-id="${esc(o.id)}" onclick="retryOrderUpload(this.dataset.orderId,this)">Qayta yuborish</button>`:""}
   </div>`).join("")
   :`<div class="empty-box" style="padding:16px">Hozircha yuborilgan cheklar yo‘q. Yuqoridagi paketlardan birini tanlab to‘lov chekini yuboring.</div>`;
 
   app.innerHTML=bar("home()")+
     `<h2>Jamg‘arma</h2><p class="section-sub">Karta orqali to‘lov va chek yuborish</p>`+
     (notice?`<div class="wallet-msg">${esc(notice)}</div>`:"")+
+    (ORDER_SYNC_ERROR?`<div class="wallet-msg" role="status">${esc(ORDER_SYNC_ERROR)}</div>`:"")+
     (isAdmin()?`<button type="button" class="admin-alert" onclick="adminPayments('pending')">
       <div><div style="font-weight:800;font-size:14.5px">🛡 Admin · Kelgan cheklar</div><div style="font-size:12.5px;margin-top:2px">${pendingAdmin?`${pendingAdmin} ta chek tasdiqlashni kutmoqda`:"Barcha cheklarni ko‘rish va tasdiqlash"}</div></div>
       <span class="admin-badge">${pendingAdmin?`🔔 ${pendingAdmin}`:"Ochish"}</span>
@@ -1181,6 +1244,8 @@ async function wallet(notice=""){
 }
 
 function buyPack(idx=0){
+  if(!S.user){auth();return}
+  const owner={...S.user},mySeq=navSeq;
   const packs=CONFIG.packs||[];
   if(!packs.length)return;
   const selIdx=packs[idx]?idx:0;
@@ -1224,25 +1289,28 @@ function buyPack(idx=0){
     </div>
   </div>`;
 
-  let compressed="";
+  let compressed="",submission=null,sending=false,receiptRevision=0;
   wrap.addEventListener("click",async e=>{
     if(e.target&&e.target.id==="m-copy"){copyCardNumber(e.target);return}
     const act=e.target&&e.target.closest("[data-act]")?.getAttribute("data-act");
     if(e.target===wrap||act==="cancel"){closeModal();return}
     if(e.target&&e.target.id==="rcpt-send"){
+      if(sending)return;
       const err=document.getElementById("rcpt-err");
+      if(!S.user||normEmail(S.user.email)!==normEmail(owner.email)){closeModal();return}
       if(!compressed){if(err)err.textContent="Iltimos, avval to‘lov cheki rasmini tanlang.";return}
       const pIdx=Number(document.getElementById("rcpt-pack")?.value||0);
       const pack=packs[pIdx]||packs[0];
       const note=(document.getElementById("rcpt-note")?.value||"").trim();
       const btn=document.getElementById("rcpt-send");
+      sending=true;
       if(btn){btn.disabled=true;btn.textContent="Yuborilmoqda..."}
-      const ord={
+      const ord=submission||{
         id:"ord_"+Date.now()+"_"+Math.random().toString(36).slice(2,6),
-        email:normEmail(S.user.email),
-        userName:S.user.name,
-        userHandle:S.user.handle,
-        userId:S.user.id,
+        email:normEmail(owner.email),
+        userName:owner.name,
+        userHandle:owner.handle,
+        userId:owner.id,
         tokens:pack.tokens,
         sum:pack.sum,
         packLabel:pack.label,
@@ -1252,27 +1320,46 @@ function buyPack(idx=0){
         rejectReason:"",
         createdAt:Date.now(),
         reviewedAt:0,
-        reviewedBy:""
+        reviewedBy:"",
+        deliveryState:"unsent"
       };
-      upsertLocalOrder(ord);
-      await cloudPushOrder(ord);
-      closeModal();
-      wallet("Chekingiz adminga yuborildi! Tasdiqlangandan so‘ng tokenlar hisobingizga qo‘shiladi.");
+      submission=ord;
+      for(const id of ["rcpt-pack","rcpt-note","rcpt-file"]){const input=document.getElementById(id);if(input)input.disabled=true}
+      const savedLocally=upsertLocalOrder(ord);
+      try{
+        await cloudPushOrder(ord);
+        ord.deliveryState="sent";
+        upsertLocalOrder(ord);
+        if(mySeq===navSeq&&S.user&&normEmail(S.user.email)===normEmail(owner.email)&&document.getElementById("tarix-modal")===wrap){
+          closeModal();
+          wallet("Chekingiz adminga yuborildi! Tasdiqlangandan so‘ng tokenlar hisobingizga qo‘shiladi.");
+        }
+      }catch(error){
+        if(err)err.textContent="Chek yuborilmadi. Internetni tekshirib, «Qayta yuborish»ni bosing. "+(savedLocally?"Chek shu qurilmada saqlandi.":"Qurilma xotirasiga ham saqlanmadi. Ushbu oynani yopmay, qayta urinib ko‘ring.");
+        if(btn){btn.disabled=false;btn.textContent="Qayta yuborish"}
+      }finally{sending=false}
     }
   });
   document.body.appendChild(wrap);
   const fileInp=document.getElementById("rcpt-file");
   if(fileInp)fileInp.addEventListener("change",async ev=>{
+    if(sending||submission)return;
     const f=ev.target.files&&ev.target.files[0];
     const err=document.getElementById("rcpt-err"),prev=document.getElementById("rcpt-prev"),lbl=document.getElementById("rcpt-file-lbl");
     if(!f)return;
+    const revision=++receiptRevision;
+    compressed="";
+    if(prev){prev.removeAttribute("src");prev.style.display="none"}
     if(err)err.textContent="";
     if(lbl)lbl.textContent="⏳ Rasm tayyorlanmoqda...";
     try{
-      compressed=await compressReceipt(f);
+      const prepared=await compressReceipt(f);
+      if(revision!==receiptRevision)return;
+      compressed=prepared;
       if(prev){prev.src=compressed;prev.style.display="block"}
       if(lbl)lbl.textContent="✅ "+f.name;
     }catch(ex){
+      if(revision!==receiptRevision)return;
       compressed="";
       if(err)err.textContent=ex.message||"Rasmni yuklab bo‘lmadi.";
       if(lbl)lbl.textContent="📷 Chek rasmini tanlang";
@@ -1280,10 +1367,28 @@ function buyPack(idx=0){
   });
 }
 
+async function retryOrderUpload(id,button){
+  if(!S.user||!validOrderId(id))return;
+  const email=normEmail(S.user.email),mySeq=navSeq;
+  const ord=loadLocalOrders().find(o=>o.id===id&&normEmail(o.email)===email&&o.status==="pending"&&o.deliveryState==="unsent");
+  if(!ord)return;
+  if(button){button.disabled=true;button.textContent="Yuborilmoqda..."}
+  try{
+    await cloudPushOrder(ord);
+    ord.deliveryState="sent";
+    upsertLocalOrder(ord);
+    if(mySeq===navSeq&&S.user&&normEmail(S.user.email)===email)wallet("Chekingiz adminga yuborildi. Javob shu yerda ko‘rinadi.");
+  }catch(error){
+    if(button){button.disabled=false;button.textContent="Yuborilmadi — qayta urinish"}
+  }
+}
+
 async function adminPayments(tab="pending"){
   if(!S.user||!isAdmin()){home();return}
   clearTimers();closeModal();setNav("wallet");
+  const mySeq=navSeq,email=normEmail(S.user.email);
   const all=await getOrders();
+  if(mySeq!==navSeq||!S.user||normEmail(S.user.email)!==email||!isAdmin())return;
   const counts={
     pending:all.filter(o=>o.status==="pending").length,
     approved:all.filter(o=>o.status==="approved").length,
@@ -1300,17 +1405,17 @@ async function adminPayments(tab="pending"){
         <div class="ord-title">${esc(o.userName||"Foydalanuvchi")} (@${esc(o.userHandle||"user")})</div>
         <div class="ord-meta">
           ${esc(o.email)} · ID: ${esc(o.userId||"-")}<br>
-          <b>${o.tokens} ta token</b> (${Number(o.sum||0).toLocaleString("ru-RU")} so‘m) · ${esc(fmtDate(o.createdAt))}
+          <b>${esc(o.tokens)} ta token</b> (${Number(o.sum||0).toLocaleString("ru-RU")} so‘m) · ${esc(fmtDate(o.createdAt))}
           ${o.note?`<br>Izoh: ${esc(o.note)}`:""}
           ${o.status==="rejected"&&o.rejectReason?`<br><span style="color:var(--error)">Rad etish sababi: ${esc(o.rejectReason)}</span>`:""}
         </div>
       </div>
       <span class="ord-status ${esc(o.status)}">${statusLbl(o.status)}</span>
     </div>
-    ${o.receipt?`<img class="ord-thumb" src="${o.receipt}" alt="Chek" onclick="previewReceiptImg(this.src)">`:""}
-    ${o.status==="pending"?`<div class="ord-actions">
-      <button type="button" class="btn btn-primary" style="margin-top:0;padding:10px" onclick="reviewOrder('${esc(o.id)}','approved')">✅ Tasdiqlash (+${o.tokens})</button>
-      <button type="button" class="btn btn-danger" style="margin-top:0;padding:10px" onclick="reviewOrder('${esc(o.id)}','rejected')">❌ Rad etish</button>
+    ${safeAvatarSrc(o.receipt)?`<img class="ord-thumb" src="${safeAvatarSrc(o.receipt)}" alt="Chek" onclick="previewReceiptImg(this.src)">`:""}
+    ${o.status==="pending"&&o.deliveryState!=="unsent"?`<div class="ord-actions">
+      <button type="button" class="btn btn-primary" style="margin-top:0;padding:10px" data-order-id="${esc(o.id)}" onclick="reviewOrder(this.dataset.orderId,'approved')">✅ Tasdiqlash (+${esc(o.tokens)})</button>
+      <button type="button" class="btn btn-danger" style="margin-top:0;padding:10px" data-order-id="${esc(o.id)}" onclick="reviewOrder(this.dataset.orderId,'rejected')">❌ Rad etish</button>
     </div>`:""}
   </div>`).join("")
   :`<div class="empty-box" style="padding:18px">Bu bo‘limda hozircha cheklar yo‘q.</div>`;
@@ -1318,6 +1423,7 @@ async function adminPayments(tab="pending"){
   app.innerHTML=bar("wallet()")+
     `<h2>🛡 Admin paneli</h2>`+
     `<p class="section-sub">Foydalanuvchilar yuborgan to‘lov cheklarini tekshirish</p>`+
+    (ORDER_SYNC_ERROR?`<div class="wallet-msg" role="status">${esc(ORDER_SYNC_ERROR)}</div>`:"")+
     `<div class="adm-switch">
       <button type="button" class="adm-switch-btn" onclick="adminUsers()">👥 Foydalanuvchilar</button>
       <button type="button" class="adm-switch-btn active" onclick="adminPayments('${esc(tab)}')">🧾 To‘lov cheklari (${counts.pending})</button>
@@ -1417,7 +1523,7 @@ async function adminUsers(filter="all",query="",forceRefresh=false){
           <div class="pstat-val"><span>👥</span><span>${loading&&!list.length?"...":list.length+" ta"}</span></div>
         </div>
         <div class="pstat">
-          <div class="pstat-label">Bugun faol (24s)</div>
+          <div class="pstat-label">Bugun faol (24 soat)</div>
           <div class="pstat-val"><span style="color:var(--success)">●</span><span>${loading&&!list.length?"...":todayCnt+" ta"}</span></div>
           ${onlineCnt?`<div class="adm-online-sub">${onlineCnt} ta hozir faol</div>`:""}
         </div>
@@ -1455,27 +1561,32 @@ async function adminUsers(filter="all",query="",forceRefresh=false){
   const fresh=await getAllUsers();
   if(mySeq!==navSeq)return;
   ADMIN_USERS_CACHE=fresh;
-  const curQ=document.getElementById("adm-user-search")?.value||query;
+  query=document.getElementById("adm-user-search")?.value??query;
   draw(fresh,false);
 }
 
+const reviewingOrders=new Set();
 async function reviewOrder(id,status){
-  if(!isAdmin())return;
-  const all=await getOrders();
-  const ord=all.find(o=>o.id===id);
-  if(!ord)return;
-  let reason="";
-  if(status==="rejected"){
-    reason=prompt("Rad etish sababini yozing (ixtiyoriy):","Chek tasdiqlanmadi");
-    if(reason===null)return;
-  }
-  ord.status=status;
-  ord.rejectReason=reason||"";
-  ord.reviewedAt=Date.now();
-  ord.reviewedBy=normEmail(S.user.email);
-  upsertLocalOrder(ord);
-  await cloudPushOrder(ord);
-  adminPayments(status==="approved"?"pending":"pending");
+  if(!isAdmin()||!validOrderId(id)||!["approved","rejected"].includes(status)||reviewingOrders.has(id))return;
+  const email=normEmail(S.user.email),mySeq=navSeq;
+  reviewingOrders.add(id);
+  try{
+    const all=await getOrders();
+    if(!S.user||normEmail(S.user.email)!==email||!isAdmin()||mySeq!==navSeq)return;
+    const existing=all.find(o=>o.id===id);
+    if(!existing||existing.status!=="pending"||existing.deliveryState==="unsent")return;
+    let reason="";
+    if(status==="rejected"){
+      reason=prompt("Rad etish sababini yozing (ixtiyoriy):","Chek tasdiqlanmadi");
+      if(reason===null)return;
+    }
+    const ord={...existing,status,rejectReason:reason||"",reviewedAt:Date.now(),reviewedBy:email};
+    await cloudPushOrder(ord);
+    upsertLocalOrder(ord);
+    if(mySeq===navSeq&&S.user&&normEmail(S.user.email)===email&&isAdmin())await adminPayments("pending");
+  }catch(error){
+    if(mySeq===navSeq&&S.user&&normEmail(S.user.email)===email)showModal({title:"O‘zgarish saqlanmadi",message:"Server tasdiqlamadi. Chekning avvalgi holati saqlandi. Internetni tekshirib, qayta urinib ko‘ring."});
+  }finally{reviewingOrders.delete(id)}
 }
 
 function openResultEntry(key){
@@ -2035,8 +2146,9 @@ function finish(){
   T.done=true;
   clearTimers();closeModal();setNav("home");
   const key=T.rKey||(T.g+"-"+T.i),sc=T.right+"/"+T.qs.length,delta=T.right*CONFIG.rightTokens-T.wrong*CONFIG.wrongTokens;
-  const best=parseInt(S.results[key]);
-  if(!(best>=T.right)){S.results[key]=sc}
+  const best=String(S.results[key]||"").match(/^(\d+)\/(\d+)$/);
+  const bestRight=best?Number(best[1]):NaN,bestTotal=best?Number(best[2]):0;
+  if(!best||bestTotal<=0||bestRight>bestTotal||T.right/T.qs.length>bestRight/bestTotal){S.results[key]=sc}
   S.stats.tests=(S.stats.tests||0)+1;
   S.stats.right=(S.stats.right||0)+T.right;
   S.stats.answered=(S.stats.answered||0)+T.right+T.wrong;
@@ -2085,5 +2197,5 @@ try{
     window.Capacitor.Plugins.App.addListener("backButton",()=>{handleBackAction()});
   }
 }catch(e){}
-window.__TARIX_READY__=true;
 S.user?home():auth();
+window.__TARIX_READY__=true;
