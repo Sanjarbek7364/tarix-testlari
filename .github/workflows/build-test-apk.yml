@@ -1,0 +1,58 @@
+name: Build test APK
+on:
+  push:
+    branches: ['upgrade/professional-v2']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Reuse preview signing identity
+        uses: actions/cache@v4
+        with:
+          # Preview builds only. Production must use the original release key.
+          path: ~/.android/debug.keystore
+          key: tarix-preview-signing-v1
+      - name: Prepare the preview signing key
+        run: |
+          mkdir -p "$HOME/.android"
+          test -f "$HOME/.android/debug.keystore" || { echo "Existing preview signing key is missing; restore it before building."; exit 1; }
+          keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | python3 -c 'import sys; assert "E8:30:45:C0:7C:23:32:98:59:3E:E2:9C:CF:02:DC:2B:62:AD:0A:B2" in sys.stdin.read(), "Preview signing identity changed"'
+          echo "TARIX_PREVIEW_KEYSTORE=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+      - name: Encrypt signing backup for its owner
+        run: |
+          mkdir -p signing-backup
+          openssl cms -encrypt -binary -aes-256-cbc -in "$HOME/.android/debug.keystore" -outform DER -out signing-backup/preview-signing-key.cms scripts/preview-signing-backup.pem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tarix-preview-signing-encrypted
+          path: signing-backup/preview-signing-key.cms
+          retention-days: 7
+          if-no-files-found: error
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Install Android SDK 37.0
+        run: |
+          sdkmanager 'platforms;android-37.0'
+      - run: npm ci
+      - run: npm test
+      - run: npx cap sync android
+      - run: bash gradlew testDebugUnitTest assembleDebug --no-daemon
+        working-directory: android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tarix-testlari-preview-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

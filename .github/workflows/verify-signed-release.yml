@@ -1,0 +1,31 @@
+name: Verify signed OTA release
+
+on:
+  pull_request:
+    paths:
+      - 'www/release-manifest.json'
+      - 'scripts/release-*.cjs'
+      - '.github/workflows/verify-signed-release.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'www/release-manifest.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify OTA behavior and key pin
+        run: node --test tests/ota.test.cjs
+      - name: Verify signed release against immutable source
+        run: node scripts/release-verify.cjs

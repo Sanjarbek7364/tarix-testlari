@@ -7,15 +7,15 @@ const CONFIG={startTokens:10,rightTokens:3,wrongTokens:1,minutes:25,
  proPlusEmails:["d.habibullayev@gmail.com","dxabibilloyev@gmail.com"],
  // Token paketlari (Jamg'arma sahifasi)
  packs:[
-  {tokens:50,sum:5000,label:"Boshlang‘ich paket",badge:""},
-  {tokens:100,sum:10000,label:"O‘quvchi tanlovi",badge:"Ommabop"},
-  {tokens:300,sum:20000,label:"Katta jamg‘arma",badge:"Tejamkor"}
+  {id:"starter",tokens:50,sum:5000,label:"Boshlang‘ich paket",badge:""},
+  {id:"standard",tokens:100,sum:10000,label:"O‘quvchi tanlovi",badge:"Ommabop"},
+  {id:"large",tokens:300,sum:20000,label:"Katta jamg‘arma",badge:"Tejamkor"}
  ],
  // Karta orqali to'lov va admin sozlamalari
  payment:{
   card:"9860 1606 4264 6758",
   holder:"Sanjarbek Xabibilloyev",
-  adminEmails:["d.habibullayev@gmail.com","dxabibilloyev@gmail.com"]
+  adminEmails:["sanjarbek7364@gmail.com","d.habibullayev@gmail.com","dxabibilloyev@gmail.com"]
  },
  // Firebase ulanishi
  firebase:{apiKey:"AIzaSyBj4ueSn5Gp_uOGxZSM-BAaj4iCj2RTYBI",projectId:"tarix-testlari"}};

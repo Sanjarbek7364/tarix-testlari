@@ -1,0 +1,13 @@
+{
+  "name": "tarix-firestore-rule-tests",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "test": "firebase emulators:exec --config ../firebase.json --project demo-tarix-testlari --only firestore \"node --test --test-concurrency=1 rules.test.cjs client.test.cjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.5.0",
+    "firebase-tools": "15.39.0"
+  }
+}
