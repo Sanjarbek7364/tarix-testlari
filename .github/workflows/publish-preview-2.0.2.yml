@@ -1,0 +1,106 @@
+name: Publish verified 2.0.2 preview update
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: tarix-preview-publication
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SOURCE_SHA: 45076a42bf35f49ed9b9d2d00e4d92b8ad9cd983
+      BUILD_RUN: '48943750457'
+      APK_SHA256: dc134ef71c83f264951c51c5f2ef61988872e4fca060bb7faacb0f8ac17a1bad
+      APK_PATH: releases/apk/5/Tarix-testlari-2.0.2-preview.apk
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          path: publication
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          path: source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check current signed channel and approved build
+        shell: bash
+        run: |
+          set -euo pipefail
+          node source/scripts/apk-release-verify.cjs --manifest "$GITHUB_WORKSPACE/publication/www/apk-release.json"
+          node -e 'const m=require("./publication/www/apk-release.json"); const p=JSON.parse(Buffer.from(m.payload,"base64url")); if(p.versionCode>=5) throw new Error("Refusing to replace an equal or newer release");'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" | jq -e --arg sha "$SOURCE_SHA" '.head_sha == $sha and .conclusion == "success" and .status == "completed" and .name == "Build test APK" and .head_branch == "upgrade/professional-v2"' >/dev/null
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name tarix-testlari-preview-apk --dir "$RUNNER_TEMP/tarix-apk"
+          echo "$APK_SHA256  $RUNNER_TEMP/tarix-apk/app-debug.apk" | sha256sum -c -
+          python -m pip install 'androguard==4.1.4'
+      - name: Prepare immutable APK commit
+        id: binary
+        working-directory: publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -e "$APK_PATH"
+          mkdir -p "$(dirname "$APK_PATH")"
+          cp "$RUNNER_TEMP/tarix-apk/app-debug.apk" "$APK_PATH"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- "$APK_PATH"
+          git commit -m "Stage audited Tarix testlari 2.0.2 preview APK"
+          commit="$(git rev-parse HEAD)"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "url=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$commit/$APK_PATH" >> "$GITHUB_OUTPUT"
+      - name: Sign and verify release before publishing
+        env:
+          TARIX_OTA_SIGNING_PRIVATE_KEY: ${{ secrets.TARIX_OTA_SIGNING_PRIVATE_KEY }}
+          RELEASE_URL: ${{ steps.binary.outputs.url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$TARIX_OTA_SIGNING_PRIVATE_KEY" ]]; then
+            echo "::error::The existing matching OTA signing key must be configured as TARIX_OTA_SIGNING_PRIVATE_KEY. The active release has not been changed."
+            exit 1
+          fi
+          umask 077
+          key="$(mktemp "$RUNNER_TEMP/tarix-ota-key.XXXXXX")"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$TARIX_OTA_SIGNING_PRIVATE_KEY" > "$key"
+          unset TARIX_OTA_SIGNING_PRIVATE_KEY
+          node source/scripts/apk-release-sign.cjs --key "$key" --apk "$GITHUB_WORKSPACE/publication/$APK_PATH" --url "$RELEASE_URL" --package-name uz.tarix.test.preview --version-code 5 --version-name 2.0.2-preview --min-sdk 26 --notes "Google/Firebase konfiguratsiyasi qo‘shilgan 2.0.2 sinov APK. Androidda o‘rnatishni tasdiqlang." --output "$GITHUB_WORKSPACE/publication/www/apk-release.json"
+          node source/scripts/apk-release-verify.cjs --manifest "$GITHUB_WORKSPACE/publication/www/apk-release.json" --apk "$GITHUB_WORKSPACE/publication/$APK_PATH"
+      - name: Upload binary and verify public bytes
+        working-directory: publication
+        env:
+          BINARY_COMMIT: ${{ steps.binary.outputs.commit }}
+          RELEASE_URL: ${{ steps.binary.outputs.url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git push origin "$BINARY_COMMIT:refs/heads/main"
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 120 --output "$RUNNER_TEMP/tarix-public.apk" "$RELEASE_URL"
+          echo "$APK_SHA256  $RUNNER_TEMP/tarix-public.apk" | sha256sum -c -
+          cmp "$APK_PATH" "$RUNNER_TEMP/tarix-public.apk"
+      - name: Activate verified in-app APK update
+        working-directory: publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -- www/apk-release.json
+          git commit -m "Publish signed Tarix testlari 2.0.2 preview update"
+          git push origin HEAD:refs/heads/main
+          echo "Published signed APK code 5. Android installation still requires user confirmation." >> "$GITHUB_STEP_SUMMARY"
