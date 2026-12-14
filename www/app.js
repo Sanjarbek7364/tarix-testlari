@@ -190,7 +190,7 @@ const save=()=>{
 };
 
 const app=document.getElementById("app");
-let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home",allowBrowserBack=false,navSeq=0,lastPresencePing=0,ADMIN_USERS_CACHE=null;
+let timerId=null,updating=false,profTab="results",navTab="home",allowBrowserBack=false,navSeq=0,lastPresencePing=0,ADMIN_USERS_CACHE=null;
 const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.10.1");
 const isSingleGrade=g=>Number(g)===6;
 const isProPlus=uOrEmail=>{
@@ -277,7 +277,7 @@ g.gain.setValueAtTime(.2,t+d);g.gain.exponentialRampToValueAtTime(.001,t+d+.25);
 if(navigator.vibrate)navigator.vibrate(ok?60:[120,60,120]);}
 
 // ===== TAYMER, MODAL VA NAVIGATSIYA =====
-function clearTimers(){clearInterval(timerId);clearTimeout(revealId);clearTimeout(nextId);timerId=null;revealId=null;nextId=null}
+function clearTimers(){clearInterval(timerId);timerId=null}
 function closeModal(){const m=document.getElementById("tarix-modal");if(m)m.remove()}
 function setNav(tab){
   navSeq++;
@@ -1992,7 +1992,7 @@ function shuffleQuestionOpts(qs){
   });
 }
 function runQuiz(state){
-  T=Object.assign({},state,{qs:shuffleQuestionOpts(state.qs)});
+  T={...state,qs:shuffleQuestionOpts(state.qs),answers:new Array(state.qs.length).fill(null)};
   clearTimers();closeModal();setNav("");
   timerId=setInterval(()=>{
     T.left--;
@@ -2009,34 +2009,33 @@ function start(g,i){
   const book=getBook(g);
   if(!book||!book.topics[i])return;
   const label=isSpecialId(g)?book.title:`${g}-sinf · ${book.title}`;
-  runQuiz({g,i,label,rKey:g+"-"+i,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,locked:false,qs:book.topics[i].qs});
+  runQuiz({g,i,label,rKey:g+"-"+i,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,qs:book.topics[i].qs});
 }
 
 function startSubject(g,subj,idx){
   const sub=getGradeSubjects(g);
   const item=(subj==="uz"?sub.uz:sub.jahon)[idx];
   if(!item)return;
-  runQuiz({g,i:idx,subj,rKey:item.rKey,label:`${g}-sinf · ${subj==="uz"?"O‘zbekiston tarixi":"Jahon tarixi"}`,topicName:item.t.name,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,locked:false,qs:item.t.qs});
+  runQuiz({g,i:idx,subj,rKey:item.rKey,label:`${g}-sinf · ${subj==="uz"?"O‘zbekiston tarixi":"Jahon tarixi"}`,topicName:item.t.name,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,qs:item.t.qs});
 }
 
 function startMixed(g,qs){
   if(!qs||!qs.length)return;
-  runQuiz({g,i:"mix",mixed:true,rKey:"mix-"+g,label:`${g}-sinf · Aralash quiz`,topicName:`Aralash quiz (${qs.length} ta savol)`,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,locked:false,qs});
+  runQuiz({g,i:"mix",mixed:true,rKey:"mix-"+g,label:`${g}-sinf · Aralash quiz`,topicName:`Aralash quiz (${qs.length} ta savol)`,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,qs});
 }
 
 const fmt=s=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
 
 function confirmFinish(){
+  if(!T||T.done)return;
+  const unanswered=T.qs.length-T.right-T.wrong;
   showModal({
     icon:ICO.logout,
     tone:"warn",
-    title:"Ilovani tark etmoqchimisiz?",
-    message:"Testni hozir tark etsangiz, hozirgacha berilgan javoblar va to‘g‘ri javoblar uchun tokenlaringiz saqlanadi.",
-    cancelText:"Yo‘q",
-    cancelClass:"btn-danger-text",
-    confirmText:"Ha, men chiqib ketmoqchiman",
-    confirmClass:"btn-secondary",
-    actionsClass:"modal-actions-exit",
+    title:"Testni yakunlaysizmi?",
+    message:unanswered>0?`${unanswered} ta savol javobsiz. Hozirgacha berilgan javoblar natijaga qo‘shiladi.`:"Natijangiz saqlanadi.",
+    cancelText:"Testga qaytish",
+    confirmText:"Yakunlash",
     onConfirm:finish
   });
 }
@@ -2072,9 +2071,10 @@ function handleBackAction(){
   return true;
 }
 
-function show(){
-  const q=T.qs[T.n];
-  const pct=Math.round((T.n/T.qs.length)*100);
+function show(focusQuestion=false){
+  const q=T.qs[T.n],selected=T.answers[T.n],answered=selected!==null;
+  const pct=Math.round(((T.right+T.wrong)/T.qs.length)*100);
+  const last=T.n===T.qs.length-1;
   app.innerHTML=`<div class="bar">
       <button class="back back-danger" onclick="confirmFinish()">${ICO.close}<span>Tugatish</span></button>
       <span id="tm-pill" class="timer ${T.left<=60?"low":""}">${ICO.clock}<span id="tm">${fmt(T.left)}</span></span>
@@ -2082,62 +2082,50 @@ function show(){
     </div>
     <div class="prog-head">
       <span class="prog-label">Savol ${T.n+1} / ${T.qs.length}</span>
-      <span id="prog-pct" class="prog-pct">${pct}%</span>
+      <span class="prog-pct">${T.right+T.wrong} ta javob berildi</span>
     </div>
-    <div class="prog"><i id="prog-fill" style="width:${pct}%"></i></div>
+    <div class="prog"><i style="width:${pct}%"></i></div>
     <div class="q-card">
       <span class="q-eyebrow">${esc(T.label||sectionLabel(T.g))} · ${T.n+1}-savol</span>
-      <p class="q">${esc(q.q)}</p>
+      <p class="q" id="quiz-question" tabindex="-1">${esc(q.q)}</p>
     </div>
-    <div class="opts">${q.o.map((o,k)=>`<button class="opt" onclick="pick(${k},this)">
-      <span class="opt-key">${LETTERS[k]||k+1}</span>
-      <span class="opt-txt">${esc(o)}</span>
-      <span class="opt-mark"></span>
-    </button>`).join("")}</div>`;
+    <div class="opts">${q.o.map((o,k)=>{
+      const correct=answered&&k===q.a,incorrect=k===selected&&k!==q.a;
+      const style=correct?" ok":incorrect?" bad":"";
+      const label=correct?"To‘g‘ri javob":incorrect?"Tanlangan noto‘g‘ri javob":"";
+      return `<button type="button" class="opt${style}" ${answered?"disabled":`onclick="pick(${k})"`}>
+        <span class="opt-key">${LETTERS[k]||k+1}</span>
+        <span class="opt-txt">${esc(o)}</span>
+        <span class="opt-mark" aria-hidden="true">${correct?ICO.check:incorrect?ICO.x:""}</span>
+        ${label?`<span class="quiz-answer-label">${label}</span>`:""}
+      </button>`;
+    }).join("")}</div>
+    <div class="quiz-nav">
+      <button type="button" class="btn btn-secondary" onclick="moveQuiz(-1)" ${T.n===0?"disabled":""}>Oldingi savol</button>
+      <button type="button" id="quiz-next" class="btn btn-primary" onclick="${last?"confirmFinish()":"moveQuiz(1)"}">${last?"Testni yakunlash":"Keyingi savol"}</button>
+    </div>`;
+  if(focusQuestion)document.getElementById("quiz-question")?.focus();
 }
 
-function setMark(btn,ico){
-  const m=btn&&btn.querySelector(".opt-mark");
-  if(m)m.innerHTML=ico;
+function moveQuiz(offset){
+  if(!T||T.done)return;
+  const next=T.n+offset;
+  if(next<0||next>=T.qs.length)return;
+  T.n=next;
+  show(true);
 }
 
-function pick(k,el){
-  if(T.locked||T.done)return;
-  T.locked=true;
-  const q=T.qs[T.n],ok=k===q.a,btns=[...document.querySelectorAll(".opt")];
+function pick(k){
+  if(!T||T.done||T.answers[T.n]!==null)return;
+  const q=T.qs[T.n];
+  if(!Number.isInteger(k)||k<0||k>=q.o.length)return;
+  T.answers[T.n]=k;
+  const ok=k===q.a;
   if(ok){T.right++;S.tokens+=CONFIG.rightTokens}else{T.wrong++;S.tokens-=CONFIG.wrongTokens}
   save();
-
-  el.classList.add("selected");
-  setMark(el,ICO.dot);
-  const nextPct=Math.round(((T.n+1)/T.qs.length)*100);
-  const fill=document.getElementById("prog-fill"),pctEl=document.getElementById("prog-pct");
-  if(fill)fill.style.width=nextPct+"%";
-  if(pctEl)pctEl.textContent=nextPct+"%";
-
-  clearTimeout(revealId);clearTimeout(nextId);
-  revealId=setTimeout(()=>{
-    if(T.done)return;
-    el.classList.remove("selected");
-    if(ok){
-      el.classList.add("ok");
-      setMark(el,ICO.check);
-    }else{
-      el.classList.add("bad");
-      setMark(el,ICO.x);
-      if(btns[q.a]){btns[q.a].classList.add("ok");setMark(btns[q.a],ICO.check)}
-    }
-    const tv=document.getElementById("tok-val"),tp=document.getElementById("tok-pill");
-    if(tv)tv.textContent=S.tokens;
-    if(tp)tp.classList.toggle("neg",S.tokens<0);
-    beep(ok);
-  },220);
-
-  nextId=setTimeout(()=>{
-    if(T.done)return;
-    T.locked=false;T.n++;
-    T.n>=T.qs.length?finish():show();
-  },1050);
+  show();
+  document.getElementById("quiz-next")?.focus();
+  beep(ok);
 }
 
 function finish(){
