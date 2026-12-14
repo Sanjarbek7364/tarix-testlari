@@ -171,8 +171,12 @@ async function cloudPushProfile(){
       try{
         await window.TarixCloud.saveProfile(profile);
         if(generation!==authGeneration||!accountStillCurrent(session.uid,email))return;
-        await window.TarixCloud.saveProgress(progress);
+        const stored=await window.TarixCloud.saveProgress(progress,mergeLearning);
         if(generation!==authGeneration||!accountStillCurrent(session.uid,email))return;
+        if(stored){
+          Object.assign(S,mergeLearning(S,stored));
+          persistLocal();
+        }
         CLOUD_STATUS="synced";CLOUD_ERROR="";
       }catch(e){
         if(generation===authGeneration&&accountStillCurrent(session.uid,email)){CLOUD_STATUS="error";CLOUD_ERROR=e.message||"Bulutga saqlanmadi. Ma’lumotlar qurilmada saqlangan.";cloudWriteQueued=false}
@@ -230,7 +234,7 @@ const save=()=>{
 };
 
 const app=document.getElementById("app");
-let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home",allowBrowserBack=false,navSeq=0,lastPresencePing=0,ADMIN_USERS_CACHE=null;
+let timerId=null,updating=false,profTab="results",navTab="home",allowBrowserBack=false,navSeq=0,lastPresencePing=0,ADMIN_USERS_CACHE=null;
 const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"2.0.1");
 const isSingleGrade=g=>Number(g)===6;
 const isProPlus=uOrEmail=>{
@@ -317,7 +321,7 @@ g.gain.setValueAtTime(.2,t+d);g.gain.exponentialRampToValueAtTime(.001,t+d+.25);
 if(navigator.vibrate)navigator.vibrate(ok?60:[120,60,120]);}
 
 // ===== TAYMER, MODAL VA NAVIGATSIYA =====
-function clearTimers(){clearInterval(timerId);clearTimeout(revealId);clearTimeout(nextId);timerId=null;revealId=null;nextId=null}
+function clearTimers(){clearInterval(timerId);timerId=null}
 function closeModal(){const m=document.getElementById("tarix-modal");if(m)m.remove()}
 function setNav(tab){
   navSeq++;
@@ -533,9 +537,9 @@ function mergeLearning(first,second){
 async function initializeIdentity(){
   if(!window.TarixAuth||!window.TarixCloud)return;
   try{
-    AUTH_CONFIGURATION=await window.TarixAuth.getConfiguration();
+    AUTH_CONFIGURATION=await window.TarixAuth.getConfiguration(CONFIG.firebase);
     const enabled=AUTH_CONFIGURATION.configured===true&&AUTH_CONFIGURATION.projectId===CONFIG.firebase?.projectId;
-    window.TarixAuth.configure({enabled,projectId:CONFIG.firebase?.projectId||"",adminEmails:CONFIG.payment?.adminEmails||[]});
+    window.TarixAuth.configure({enabled,projectId:CONFIG.firebase?.projectId||"",firebase:CONFIG.firebase,adminEmails:CONFIG.payment?.adminEmails||[]});
     window.TarixCloud.configure({enabled,projectId:CONFIG.firebase?.projectId||"",apiKey:CONFIG.firebase?.apiKey||"",auth:window.TarixAuth});
     if(!enabled)return;
     const generation=authGeneration,sequence=navSeq;
@@ -599,13 +603,17 @@ async function connectGoogle(button){
   const sequence=navSeq;
   try{
     if(identitySetupTask)await identitySetupTask;
-    if(!AUTH_CONFIGURATION.configured||AUTH_CONFIGURATION.projectId!==CONFIG.firebase?.projectId)throw new Error("Bu APK uchun Google kirishi hali sozlanmagan. Hozir qurilmadagi profil bilan mashq qilishingiz mumkin.");
+    if(!AUTH_CONFIGURATION.configured||AUTH_CONFIGURATION.projectId!==CONFIG.firebase?.projectId)throw new Error("Google orqali kirish hali sozlanmagan. Qurilmadagi profil bilan mashq qilishingiz mumkin.");
     const generation=++authGeneration;
     CLOUD_READY_UID="";walletSnapshot=null;ADMIN_USERS_CACHE=null;
     const session=await window.TarixAuth.signIn();
     if(generation!==authGeneration)return;
     await adoptGoogleSession(session,generation);
-    if(generation===authGeneration&&sequence===navSeq){closeModal();home()}
+    if(generation===authGeneration&&sequence===navSeq){
+      if(navTab==="results")resultsOverview();
+      else if(navTab==="profile")profile("account");
+      else home();
+    }
   }catch(e){
     const target=document.getElementById("auth-err");
     if(target)target.textContent=e.message;else showModal({title:"Google hisobiga kirish",message:e.message||"Hisobga kirib bo‘lmadi."});
@@ -613,10 +621,42 @@ async function connectGoogle(button){
 }
 async function retryCloudConnection(button){
   if(!verifiedSession()){connectGoogle(button);return}
-  if(button){button.disabled=true;button.textContent="Ulanmoqda…"}
+  if(button){button.disabled=true;button.textContent="Sinxronlanmoqda…"}
   const generation=authGeneration,sequence=navSeq,session=verifiedSession();
   await adoptGoogleSession(session,generation);
-  if(generation===authGeneration&&sequence===navSeq)profile("account");
+  if(generation===authGeneration&&sequence===navSeq){
+    if(navTab==="results")resultsOverview();
+    else profile("account");
+  }
+}
+
+let installPrompt=null;
+window.addEventListener("beforeinstallprompt",event=>{
+  event.preventDefault();
+  installPrompt=event;
+});
+window.addEventListener("appinstalled",()=>{
+  installPrompt=null;
+  document.getElementById("desktop-install")?.remove();
+});
+
+function desktopInstallButton(){
+  if(window.Capacitor?.isNativePlatform?.()||!window.matchMedia||
+    window.matchMedia("(display-mode: standalone)").matches||
+    !window.matchMedia("(any-pointer: fine)").matches)return "";
+  return `<button type="button" id="desktop-install" class="btn btn-secondary" onclick="installDesktop()">Kompyuterga o‘rnatish</button>`;
+}
+
+async function installDesktop(){
+  const prompt=installPrompt;
+  installPrompt=null;
+  if(prompt){
+    try{await prompt.prompt();return}catch(e){}
+  }
+  showModal({
+    title:"Kompyuterga o‘rnatish",
+    message:"Sahifani Chrome yoki Edge’da oching. Manzil satridagi o‘rnatish belgisini bosing. Belgini ko‘rmasangiz, brauzer menyusidan «Ilovani o‘rnatish» bandini tanlang."
+  });
 }
 function backupPayload(){
   if(!S.user)throw new Error("Avval profilingizga kiring.");
@@ -705,6 +745,7 @@ function auth(prefillName=""){
     </div>
     <button type="button" class="btn-google" onclick="connectGoogle(this)">${ICO.google}<span>Google orqali kirish</span></button>
     <button type="button" class="btn btn-secondary" style="margin-top:10px" onclick="openGoogleSheet()">${ICO.navProf}<span>Qurilmadagi profil bilan davom etish</span></button>
+    ${desktopInstallButton()}
     <div class="auth-hint">Yangi foydalanuvchiga boshlang‘ich <b>+${CONFIG.startTokens??10} token</b> beriladi. Google hisob bilan natijalar bulutga saqlanadi. Qurilma profili internet bo‘lmaganda ham ishlaydi.</div>
     <button id="upd-w" class="upd-link" onclick="checkUpdate('upd-w','upd-w-msg')">${ICO.refresh}<span>Yangilash (${verLabel()})</span></button>
     <div id="upd-w-msg" class="upd-msg" role="status" aria-live="polite"></div>
@@ -1934,7 +1975,13 @@ function resultsOverview(){
   }).join("")
   :`<div class="empty-box">Hozircha ishlangan test natijalari yo‘q.<button class="btn btn-primary" onclick="home()">Test tanlash</button></div>`;
 
-  app.innerHTML=bar("home()")+`<h2>Natijalarim</h2><p class="section-sub">${st.testsTaken} ta test · o‘rtacha ${st.avgPct}%</p><div class="card-list">${list}</div>`;
+  app.innerHTML=bar("home()")+`<h2>Natijalarim</h2><p class="section-sub">${st.testsTaken} ta test · o‘rtacha ${st.avgPct}%</p>
+    <div class="card account-card">
+      <div class="card-title">Natijalarni sinxronlash</div>
+      <p>Telefon va kompyuterda bir xil Google hisobidan foydalaning.</p>
+      <p id="cloud-status" role="status" aria-live="polite">${esc(syncStatusText())}</p>
+      <button type="button" class="btn btn-secondary" onclick="retryCloudConnection(this)">${verifiedSession()?"Hozir sinxronlash":"Google hisobini ulash"}</button>
+    </div><div class="card-list">${list}</div>`;
 }
 
 // ===== MUTOLAA USLUBIDAGI PROFIL ("SAHIFAM") =====
@@ -2149,6 +2196,7 @@ function profile(tab,notice="",noticeTone="ok"){
         <button type="button" class="btn btn-secondary" style="margin-top:12px" onclick="retryCloudConnection(this)">${hasCloud?"Hisobni sinxronlash":verifiedSession()?"Bulutga qayta ulanish":"Google hisobini ulash"}</button>
       </div>
       ${migrationHtml}
+      ${desktopInstallButton()}
       <div class="card account-card"><div class="card-title">Natijalar zaxirasi</div><p>Natijalar va ochilgan bo‘limlarni faylga saqlang. Sotib olingan tokenlar va PRO+ Google hisobingiz orqali tiklanadi.</p><div class="btn-stack"><button class="btn btn-secondary" onclick="exportBackup()">Zaxira faylini saqlash</button><label class="btn btn-secondary backup-import">Zaxiradan tiklash<input type="file" accept="application/json,.json" onchange="importBackup(this)"></label><button class="btn btn-secondary" onclick="openBackupTextImport()">Zaxira matnini joylash</button></div></div>
       ${isAdmin()?`<button type="button" class="btn btn-secondary" style="margin-bottom:10px" onclick="adminMigrations()">Avvalgi hisoblarni ko‘chirish</button><button type="button" class="admin-alert users" style="margin-bottom:0" onclick="adminUsers()">
         <div><div style="font-weight:800;font-size:14.5px">👥 Admin paneli · Foydalanuvchilar</div><div style="font-size:12.5px;margin-top:2px">Jami foydalanuvchilar soni va faolligini ko‘rish</div></div>
@@ -2304,7 +2352,7 @@ function shuffleQuestionOpts(qs){
   });
 }
 function runQuiz(state){
-  T=Object.assign({},state,{qs:shuffleQuestionOpts(state.qs)});
+  T={...state,qs:shuffleQuestionOpts(state.qs),answers:new Array(state.qs.length).fill(null)};
   clearTimers();closeModal();setNav("");
   timerId=setInterval(()=>{
     T.left--;
@@ -2321,34 +2369,33 @@ function start(g,i){
   const book=getBook(g);
   if(!book||!book.topics[i])return;
   const label=isSpecialId(g)?book.title:`${g}-sinf · ${book.title}`;
-  runQuiz({g,i,label,rKey:g+"-"+i,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,locked:false,qs:book.topics[i].qs});
+  runQuiz({g,i,label,rKey:g+"-"+i,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,qs:book.topics[i].qs});
 }
 
 function startSubject(g,subj,idx){
   const sub=getGradeSubjects(g);
   const item=(subj==="uz"?sub.uz:sub.jahon)[idx];
   if(!item)return;
-  runQuiz({g,i:idx,subj,rKey:item.rKey,label:`${g}-sinf · ${subj==="uz"?"O‘zbekiston tarixi":"Jahon tarixi"}`,topicName:item.t.name,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,locked:false,qs:item.t.qs});
+  runQuiz({g,i:idx,subj,rKey:item.rKey,label:`${g}-sinf · ${subj==="uz"?"O‘zbekiston tarixi":"Jahon tarixi"}`,topicName:item.t.name,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,qs:item.t.qs});
 }
 
 function startMixed(g,qs){
   if(!qs||!qs.length)return;
-  runQuiz({g,i:"mix",mixed:true,rKey:"mix-"+g,label:`${g}-sinf · Aralash quiz`,topicName:`Aralash quiz (${qs.length} ta savol)`,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,locked:false,qs});
+  runQuiz({g,i:"mix",mixed:true,rKey:"mix-"+g,label:`${g}-sinf · Aralash quiz`,topicName:`Aralash quiz (${qs.length} ta savol)`,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,qs});
 }
 
 const fmt=s=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
 
 function confirmFinish(){
+  if(!T||T.done)return;
+  const unanswered=T.qs.length-T.right-T.wrong;
   showModal({
     icon:ICO.logout,
     tone:"warn",
-    title:"Ilovani tark etmoqchimisiz?",
-    message:"Testni hozir tark etsangiz, hozirgacha berilgan javoblar va to‘g‘ri javoblar uchun tokenlaringiz saqlanadi.",
-    cancelText:"Yo‘q",
-    cancelClass:"btn-danger-text",
-    confirmText:"Ha, men chiqib ketmoqchiman",
-    confirmClass:"btn-secondary",
-    actionsClass:"modal-actions-exit",
+    title:"Testni yakunlaysizmi?",
+    message:unanswered>0?`${unanswered} ta savol javobsiz. Hozirgacha berilgan javoblar natijaga qo‘shiladi.`:"Natijangiz saqlanadi.",
+    cancelText:"Testga qaytish",
+    confirmText:"Yakunlash",
     onConfirm:finish
   });
 }
@@ -2384,9 +2431,10 @@ function handleBackAction(){
   return true;
 }
 
-function show(){
-  const q=T.qs[T.n];
-  const pct=Math.round((T.n/T.qs.length)*100);
+function show(focusQuestion=false){
+  const q=T.qs[T.n],selected=T.answers[T.n],answered=selected!==null;
+  const pct=Math.round(((T.right+T.wrong)/T.qs.length)*100);
+  const last=T.n===T.qs.length-1;
   app.innerHTML=`<div class="bar">
       <button class="back back-danger" onclick="confirmFinish()">${ICO.close}<span>Tugatish</span></button>
       <span id="tm-pill" class="timer ${T.left<=60?"low":""}">${ICO.clock}<span id="tm">${fmt(T.left)}</span></span>
@@ -2394,62 +2442,50 @@ function show(){
     </div>
     <div class="prog-head">
       <span class="prog-label">Savol ${T.n+1} / ${T.qs.length}</span>
-      <span id="prog-pct" class="prog-pct">${pct}%</span>
+      <span class="prog-pct">${T.right+T.wrong} ta javob berildi</span>
     </div>
-    <div class="prog"><i id="prog-fill" style="width:${pct}%"></i></div>
+    <div class="prog"><i style="width:${pct}%"></i></div>
     <div class="q-card">
       <span class="q-eyebrow">${esc(T.label||sectionLabel(T.g))} · ${T.n+1}-savol</span>
-      <p class="q">${esc(q.q)}</p>
+      <p class="q" id="quiz-question" tabindex="-1">${esc(q.q)}</p>
     </div>
-    <div class="opts">${q.o.map((o,k)=>`<button class="opt" onclick="pick(${k},this)">
-      <span class="opt-key">${LETTERS[k]||k+1}</span>
-      <span class="opt-txt">${esc(o)}</span>
-      <span class="opt-mark"></span>
-    </button>`).join("")}</div>`;
+    <div class="opts">${q.o.map((o,k)=>{
+      const correct=answered&&k===q.a,incorrect=k===selected&&k!==q.a;
+      const style=correct?" ok":incorrect?" bad":"";
+      const label=correct?"To‘g‘ri javob":incorrect?"Tanlangan noto‘g‘ri javob":"";
+      return `<button type="button" class="opt${style}" ${answered?"disabled":`onclick="pick(${k})"`}>
+        <span class="opt-key">${LETTERS[k]||k+1}</span>
+        <span class="opt-txt">${esc(o)}</span>
+        <span class="opt-mark" aria-hidden="true">${correct?ICO.check:incorrect?ICO.x:""}</span>
+        ${label?`<span class="quiz-answer-label">${label}</span>`:""}
+      </button>`;
+    }).join("")}</div>
+    <div class="quiz-nav">
+      <button type="button" class="btn btn-secondary" onclick="moveQuiz(-1)" ${T.n===0?"disabled":""}>Oldingi savol</button>
+      <button type="button" id="quiz-next" class="btn btn-primary" onclick="${last?"confirmFinish()":"moveQuiz(1)"}">${last?"Testni yakunlash":"Keyingi savol"}</button>
+    </div>`;
+  if(focusQuestion)document.getElementById("quiz-question")?.focus();
 }
 
-function setMark(btn,ico){
-  const m=btn&&btn.querySelector(".opt-mark");
-  if(m)m.innerHTML=ico;
+function moveQuiz(offset){
+  if(!T||T.done)return;
+  const next=T.n+offset;
+  if(next<0||next>=T.qs.length)return;
+  T.n=next;
+  show(true);
 }
 
-function pick(k,el){
-  if(T.locked||T.done)return;
-  T.locked=true;
-  const q=T.qs[T.n],ok=k===q.a,btns=[...document.querySelectorAll(".opt")];
+function pick(k){
+  if(!T||T.done||T.answers[T.n]!==null)return;
+  const q=T.qs[T.n];
+  if(!Number.isInteger(k)||k<0||k>=q.o.length)return;
+  T.answers[T.n]=k;
+  const ok=k===q.a;
   if(ok){T.right++;S.tokens+=CONFIG.rightTokens}else{T.wrong++;S.tokens-=CONFIG.wrongTokens}
   save();
-
-  el.classList.add("selected");
-  setMark(el,ICO.dot);
-  const nextPct=Math.round(((T.n+1)/T.qs.length)*100);
-  const fill=document.getElementById("prog-fill"),pctEl=document.getElementById("prog-pct");
-  if(fill)fill.style.width=nextPct+"%";
-  if(pctEl)pctEl.textContent=nextPct+"%";
-
-  clearTimeout(revealId);clearTimeout(nextId);
-  revealId=setTimeout(()=>{
-    if(T.done)return;
-    el.classList.remove("selected");
-    if(ok){
-      el.classList.add("ok");
-      setMark(el,ICO.check);
-    }else{
-      el.classList.add("bad");
-      setMark(el,ICO.x);
-      if(btns[q.a]){btns[q.a].classList.add("ok");setMark(btns[q.a],ICO.check)}
-    }
-    const tv=document.getElementById("tok-val"),tp=document.getElementById("tok-pill");
-    if(tv)tv.textContent=S.tokens;
-    if(tp)tp.classList.toggle("neg",S.tokens<0);
-    beep(ok);
-  },220);
-
-  nextId=setTimeout(()=>{
-    if(T.done)return;
-    T.locked=false;T.n++;
-    T.n>=T.qs.length?finish():show();
-  },1050);
+  show();
+  document.getElementById("quiz-next")?.focus();
+  beep(ok);
 }
 
 function finish(){

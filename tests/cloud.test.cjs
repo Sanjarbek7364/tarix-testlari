@@ -108,6 +108,17 @@ test('progress persists signed net practice tokens while stripping unsafe or mal
   assert.equal(f.practiceTokens.integerValue,'-30');assert.equal('purchasedCredits' in f,false);assert.equal('proPlus' in f,false);
 });
 
+test('simultaneous progress writes re-read and merge other devices’ results',async()=>{
+  const {cloud,queue,calls}=create();
+  queue.push(missing(),conflict(),documentResponse('progress_v2',uid,{results:{'6-0':'8/10'}}),response());
+  const saved=await cloud.saveProgress({results:{'6-1':'7/10'}},
+    (local,remote)=>({results:{...remote.results,...local.results}}));
+  assert.deepEqual(plain(saved.results),{'6-0':'8/10','6-1':'7/10'});
+  const writes=commitCalls(calls).map(call=>call.body.writes[0]);
+  assert.deepEqual(writes[0].currentDocument,{exists:false});
+  assert.deepEqual(writes[1].currentDocument,{updateTime:revision});
+});
+
 test('receipt creation derives fixed package amounts and uses a create-only precondition',async()=>{
   const {cloud,queue,calls}=create();queue.push(response(),documentResponse('orders_v2','receipt-1',order()));
   const saved=await cloud.submitOrder({...order(),tokens:999,sum:1,uid:'spoof',email:adminEmail});

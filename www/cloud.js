@@ -149,10 +149,21 @@
     const ctx=context(),p=await record('progress_v2',ctx.uid,ctx);
     return p?{uid:ctx.uid,email:ctx.email,...normalizeProgress(p.data),updatedAt:p.data.updatedAt||0}:null;
   }
-  async function saveProgress(progress) {
-    const ctx=context(),data={uid:ctx.uid,email:ctx.email,...normalizeProgress(progress)};
-    await commit([write('progress_v2',ctx.uid,data,{timestamps:['updatedAt']})],ctx);
-    return data;
+  async function saveProgress(progress,merge) {
+    const ctx=context();
+    const collection='progress_v2';
+    for(let attempt=0;;attempt++){
+      const current=merge?await record(collection,ctx.uid,ctx):null;
+      const learning=current?{...progress,...merge(progress,current.data)}:progress;
+      const data={uid:ctx.uid,email:ctx.email,...normalizeProgress(learning)};
+      const precondition=merge?{revision:current?.revision,create:!current}:{};
+      try{
+        await commit([write(collection,ctx.uid,data,{...precondition,timestamps:['updatedAt']})],ctx);
+        return data;
+      }catch(e){
+        if(!merge||attempt>=3||!isConflict(e))throw e;
+      }
+    }
   }
   const normalizeWallet=(p,ctx)=>({uid:ctx.uid,email:ctx.email,purchasedCredits:integer(p&&p.purchasedCredits),
     proPlus:!!(p&&p.proPlus===true),lastEventId:text(p&&p.lastEventId,150),updatedAt:integer(p&&p.updatedAt,0,0,Number.MAX_SAFE_INTEGER)});

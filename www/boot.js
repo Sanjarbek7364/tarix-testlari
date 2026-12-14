@@ -1,6 +1,6 @@
 (function () {
   const OTA_BASE = "https://raw.githubusercontent.com/Sanjarbek7364/tarix-testlari/main/www";
-  const APK_CODE = 5;
+  const APK_CODE = 6;
   const DB_NAME = "tarix_ota_db";
   const STORE = "bundle";
   const KEY = "active";
@@ -120,7 +120,7 @@
   async function loadBundled(info) {
     window.__TARIX_READY__ = false;
     window.OTA_INFO = {
-      version: info.version || "2.0.2",
+      version: info.version || "2.0.3",
       notes: info.notes || "",
       source: "bundled",
       updatedAt: null

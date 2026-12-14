@@ -728,6 +728,26 @@ test('receipt preview rejects executable or attribute-breaking image sources', (
   assert.doesNotMatch(modal ? modal.innerHTML : '', /onerror\s*=/i);
 });
 
+test('a quiz waits for navigation and remembers a graded answer without crediting it twice', () => {
+  const runtime = appRuntime();
+  runtime.user('learner@example.test', { verified: false });
+  runtime.run(`runQuiz({g:6,rKey:'6-0',n:0,right:0,wrong:0,left:60,
+    qs:[{q:'Savol A',o:['To‘g‘ri','Xato'],a:0},{q:'Savol B',o:['B'],a:0}]})`);
+  assert.match(runtime.app.innerHTML, /Oldingi savol<\/button>/);
+  runtime.run('pick(T.qs[0].a)');
+  assert.equal(runtime.run('T.n'), 0);
+  assert.equal(runtime.state().tokens, 3);
+  runtime.run('moveQuiz(1); moveQuiz(-1)');
+  assert.match(runtime.app.innerHTML, /To‘g‘ri javob/);
+  assert.match(runtime.app.innerHTML, /class="opt ok" disabled/);
+  runtime.run('pick(T.qs[0].a); moveQuiz(1)');
+  assert.equal(runtime.state().tokens, 3);
+  assert.match(runtime.app.innerHTML, /Testni yakunlash/);
+  runtime.run('finish(); finish()');
+  assert.equal(runtime.state().results['6-0'], '1/2');
+  assert.equal(runtime.state().stats.tests, 1);
+});
+
 test('a lower percentage does not replace the best result when quiz length changes', () => {
   const runtime = appRuntime();
   runtime.user('learner@example.test', { verified: false });

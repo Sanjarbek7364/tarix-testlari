@@ -18,4 +18,4 @@ const CONFIG={startTokens:10,rightTokens:3,wrongTokens:1,minutes:25,
   adminEmails:["sanjarbek7364@gmail.com","d.habibullayev@gmail.com","dxabibilloyev@gmail.com"]
  },
  // Firebase ulanishi
- firebase:{apiKey:"AIzaSyBj4ueSn5Gp_uOGxZSM-BAaj4iCj2RTYBI",projectId:"tarix-testlari"}};
+ firebase:{apiKey:"AIzaSyBj4ueSn5Gp_uOGxZSM-BAaj4iCj2RTYBI",projectId:"tarix-testlari",authDomain:"tarix-testlari.firebaseapp.com"}};

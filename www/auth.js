@@ -1,6 +1,5 @@
-// Native Firebase authentication boundary. Google access requires the matching
-// Android Firebase configuration; Firestore enforces authorization independently.
-// Credentials are owned by the native SDK; never copy them into localStorage.
+// Firebase authentication boundary for Android and installed web apps.
+// The Firebase SDK owns the credentials, and Firestore enforces authorization.
 (function (global) {
   "use strict";
 
@@ -9,6 +8,8 @@
   let adminEmails = new Set();
   let session = null;
   let plugin = null;
+  let webConfig = null;
+  let webTask = null;
   let generation = 0;
   let signInTask = null;
   let headerTask = null;
@@ -17,6 +18,8 @@
     "auth/disabled": "Google orqali kirish hali sozlanmagan. Saqlangan mahalliy profilingizdan foydalanishingiz mumkin.",
     "auth/unavailable": "Bu APK Google orqali kirishni qo‘llab-quvvatlamaydi. Yangilangan APK kerak.",
     "auth/setup-required": "Google orqali kirish sozlamalari to‘liq emas. Ilova ma’muriga murojaat qiling.",
+    "auth/unauthorized-domain": "Bu veb manzil Firebase’da Google orqali kirish uchun hali ruxsat etilmagan.",
+    "auth/popup-blocked": "Brauzer Google kirish oynasini to‘sdi. Oynaga ruxsat berib, qayta urining.",
     "auth/sign-in-required": "Davom etish uchun Google hisobingizga qayta kiring.",
     "auth/unverified": "Google hisobingizni tasdiqlab bo‘lmadi. Qayta kirib ko‘ring.",
     "auth/session-changed": "Hisob o‘zgardi. Amalni qayta bajaring.",
@@ -34,7 +37,7 @@
   function normalizeError(error) {
     if (error && Object.hasOwn(messages, error.code)) return fail(error.code);
     const description = String(error && (error.code || error.message) || "");
-    if (/cancel|12501/i.test(description)) return fail("auth/cancelled");
+    if (/cancel|popup-closed|12501/i.test(description)) return fail("auth/cancelled");
     if (/default.*firebase|not.*initializ|default_web_client_id|developer_error|configuration|oauth/i.test(description)) {
       return fail("auth/setup-required");
     }
@@ -51,6 +54,39 @@
     session = null;
     headerTask = null;
     generation++;
+  }
+
+  const isNative = () => global.Capacitor?.isNativePlatform?.() === true;
+
+  async function loadWebPlugin(config) {
+    const [appSdk, authSdk] = await Promise.all([
+      import("https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js"),
+      import("https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js")
+    ]);
+    const app = appSdk.initializeApp(config, "tarix-desktop");
+    const auth = authSdk.getAuth(app);
+    authSdk.onAuthStateChanged(auth, user => {
+      if(webConfig===config&&session&&user?.uid!==session.uid)invalidateSession(generation);
+    });
+    return {
+      async getCurrentUser() {
+        await auth.authStateReady();
+        return { user: auth.currentUser };
+      },
+      async getIdTokenResult({ forceRefresh }) {
+        const result = await auth.currentUser.getIdTokenResult(forceRefresh);
+        return { ...result, expirationTime: Date.parse(result.expirationTime) };
+      },
+      async getIdToken({ forceRefresh }) {
+        return { token: await auth.currentUser.getIdToken(forceRefresh) };
+      },
+      signInWithGoogle() {
+        const provider = new authSdk.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: "select_account" });
+        return authSdk.signInWithPopup(auth, provider);
+      },
+      signOut: () => authSdk.signOut(auth)
+    };
   }
 
   function discoverPlugin() {
@@ -78,7 +114,16 @@
     return plugin;
   }
 
-  async function getConfiguration() {
+  async function getConfiguration(firebase) {
+    if(!isNative()&&global.isSecureContext===true){
+      const config=firebase||webConfig;
+      return Object.freeze({
+        available:true,
+        configured:Boolean(config?.apiKey&&config?.projectId&&config?.authDomain),
+        projectId:config?.projectId||"",
+        packageName:""
+      });
+    }
     try {
       const native = discoverPlugin();
       if (typeof native.getConfiguration !== "function") throw fail("auth/unavailable");
@@ -98,6 +143,15 @@
   async function getPlugin() {
     if (!enabled) throw fail("auth/disabled");
     if (!projectId) throw fail("auth/setup-required");
+    if(!isNative()&&webConfig){
+      if(!webTask){
+        webTask=loadWebPlugin(webConfig).catch(error=>{
+          webTask=null;
+          throw error;
+        });
+      }
+      return webTask;
+    }
     const native = discoverPlugin();
     const configuration = await getConfiguration();
     if (!configuration.configured || configuration.projectId !== projectId) throw fail("auth/setup-required");
@@ -275,6 +329,9 @@
       headerTask = null;
       enabled = options.enabled === true;
       projectId = typeof options.projectId === "string" ? options.projectId.trim() : "";
+      webConfig = !isNative()&&global.isSecureContext===true&&options.firebase?.projectId===projectId
+        ? options.firebase : null;
+      webTask = null;
       adminEmails = new Set((Array.isArray(options.adminEmails) ? options.adminEmails : [])
         .filter(email => typeof email === "string")
         .map(email => email.trim().toLowerCase())

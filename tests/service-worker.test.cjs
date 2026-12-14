@@ -31,7 +31,7 @@ function workerRuntime(options = {}) {
     };
   };
   const context = vm.createContext({
-    URL,
+    URL, Request,
     self: {
       location: { href: workerUrl, origin: new URL(workerUrl).origin },
       addEventListener(name, listener) { handlers.set(name, listener); },

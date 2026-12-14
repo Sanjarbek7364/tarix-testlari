@@ -46,3 +46,20 @@ GitHub Actions’dagi **Build test APK** natijasida `tarix-testlari-preview-apk`
 5. Veb, Android va paket versiyalarini bir xil 2.0.0 reliziga tayyorlash.
 
 Mavjud testlar server qoidalari joylashtirilganini yoki haqiqiy telefonda Google kirishi ishlayotganini tasdiqlamaydi. Imzolar va tekshiruv tafsilotlari: [sinov qaydlari](docs/preview-checks.md).
+
+## Kompyuterga o‘rnatish va natijalarni sinxronlash
+
+1. Ilovaning HTTPS manzilini Windows’da Chrome yoki Edge orqali oching.
+2. **Kompyuterga o‘rnatish** tugmasini bosing. O‘rnatilgan ilovani Windows menyusidan qayta ochishingiz mumkin.
+3. Telefon va kompyuterda bir xil Google hisobi bilan kiring. **Natijalar → Hozir sinxronlash** ikkala qurilmadagi eng yaxshi mavzu natijalarini birlashtiradi. Bir qurilmada testni tugatgach, natijani ko‘rish uchun ikkinchi qurilmada shu tugmani bosing.
+4. Google ulanishi vaqtincha ishlamasa, **Sahifam → Hisob → Natijalar zaxirasi** orqali saqlangan faylni ikkinchi qurilmada bir xil email bilan ochilgan profilga yuklang.
+
+### Veb-ilovani joylash
+
+Bu tarmoqdagi `www/` papkasi Firebase Hosting uchun sozlangan. Ilovani veb va Android uchun bir xil Firebase loyihasiga ulang. Firebase Authentication’da Google provayderi yoqilganini va veb-ilova manzili **Authorized domains** ro‘yxatida ekanini tekshiring. Google kirishi va natijalarni yozish uchun loyiha [Firestore qoidalari](firebase/README.md#coordinated-production-cutover) ham faol bo‘lishi kerak.
+
+Firebase loyihasiga ruxsati bor hisob bilan veb fayllarni joylang.
+
+```sh
+firebase deploy --only hosting --project tarix-testlari
+```
