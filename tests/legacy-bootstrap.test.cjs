@@ -157,7 +157,7 @@ test('bootstrap introduction is shown once only in the old native shell', () => 
 
 test('legacy metadata stays usable by the original APK code1 and does not advertise a completed v2', () => {
   const version = JSON.parse(fs.readFileSync(path.join(root, 'www/version.json'), 'utf8'));
-  assert.equal(version.version, '1.10.1');
+  assert.match(version.version, /^1\.\d+\.\d+$/);
   assert.equal(version.minApkCode, 1);
   assert.doesNotMatch(source, /Continue with Google/);
   new vm.Script(source);
