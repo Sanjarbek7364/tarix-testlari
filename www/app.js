@@ -354,108 +354,6 @@ function calcStats(){
   return {entries,testsTaken,bestPct,avgPct,totalRight};
 }
 
-// ===== APK BOOTSTRAP (old APK-compatible, no native plugin required) =====
-const LEGACY_APK_ENDPOINT="https://raw.githubusercontent.com/Sanjarbek7364/tarix-testlari/main/www/apk-release.json";
-const LEGACY_APK_KEY_ID="tarix-ota-p256-20261212";
-const LEGACY_APK_PUBLIC_KEY={kty:"EC",crv:"P-256",x:"D1I1c2eDTyK3KA6NMabnje_HZihaI-aGybnW4MuPHho",y:"sB2wD6kTnv0VDlxbveHnCc1fA8EP4_gdDAepfJ3nXWg"};
-let legacyApkRelease=null;
-function legacyDecodeBase64(value){
-  if(typeof value!=="string"||!value||!/^[A-Za-z0-9_-]+$/.test(value))throw new Error("Yangilanish imzosi noto‘g‘ri.");
-  const data=atob(value.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-value.length%4)%4));
-  return Uint8Array.from(data,c=>c.charCodeAt(0));
-}
-function legacyValidApkPayload(payload){
-  if(!payload||payload.format!==1||payload.kind!=="android-apk"||payload.keyId!==LEGACY_APK_KEY_ID||
-    payload.packageName!=="uz.tarix.test.preview"||payload.channel!=="preview"||
-    !Number.isSafeInteger(payload.versionCode)||payload.versionCode<4||payload.versionCode>2147483647||
-    typeof payload.versionName!=="string"||!/^\d+\.\d+\.\d+-preview$/.test(payload.versionName)||
-    !Number.isSafeInteger(payload.bytes)||payload.bytes<1||payload.bytes>100*1024*1024||
-    typeof payload.sha256!=="string"||!/^[a-f0-9]{64}$/.test(payload.sha256)||payload.minSdk!==26||
-    typeof payload.notes!=="string"||payload.notes.length>4000||typeof payload.url!=="string")return false;
-  const expected=new RegExp("^https://raw\\.githubusercontent\\.com/Sanjarbek7364/tarix-testlari/[a-f0-9]{40}/releases/apk/"+payload.versionCode+"/[A-Za-z0-9][A-Za-z0-9._-]{0,150}\\.apk$");
-  return expected.test(payload.url);
-}
-async function legacyReadApkRelease(){
-  legacyApkRelease=null;
-  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
-  try{
-    const response=await fetch(LEGACY_APK_ENDPOINT+"?t="+Date.now(),{cache:"no-store",redirect:"error",signal:controller.signal});
-    if(response.status===404)return null;
-    if(!response.ok)throw new Error("APK yangilanishini tekshirib bo‘lmadi.");
-    const raw=await response.text();if(raw.length>65536)throw new Error("APK yangilanishi ma’lumoti juda katta.");
-    const envelope=JSON.parse(raw);
-    if(!envelope||envelope.algorithm!=="ECDSA-P256-SHA256"||envelope.keyId!==LEGACY_APK_KEY_ID||
-      typeof envelope.payload!=="string"||envelope.payload.length>60000||typeof envelope.signature!=="string"||envelope.signature.length!==86)throw new Error("APK yangilanishi tasdiqlanmadi.");
-    if(!window.crypto?.subtle)throw new Error("Qurilmada yangilanish imzosini tekshirish imkoni yo‘q.");
-    const bytes=legacyDecodeBase64(envelope.payload),signature=legacyDecodeBase64(envelope.signature);
-    if(signature.length!==64)throw new Error("APK yangilanishi tasdiqlanmadi.");
-    const key=await window.crypto.subtle.importKey("jwk",LEGACY_APK_PUBLIC_KEY,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
-    if(!await window.crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},key,signature,bytes))throw new Error("APK yangilanishi imzosi mos kelmadi.");
-    const payload=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
-    if(!legacyValidApkPayload(payload))throw new Error("APK yangilanishi bu ilova uchun mos emas.");
-    legacyApkRelease=Object.freeze(payload);
-    return legacyApkRelease;
-  }catch(e){
-    legacyApkRelease=null;
-    if(e.name==="AbortError")throw new Error("APK tekshiruvi tugamadi. Internetni tekshirib qayta urining.");
-    if(/^(APK|Qurilmada|Yangilanish)/.test(e.message||""))throw e;
-    throw new Error("APK yangilanishini tekshirib bo‘lmadi. Internetni tekshirib, qayta urining.");
-  }finally{clearTimeout(timeout)}
-}
-function legacyBackupPayload(){
-  if(!S.user?.email)throw new Error("Natijalarni zaxiralash uchun avval qurilmadagi profilingizga kiring.");
-  const results={};
-  for(const [key,value] of Object.entries(S.results||{}).slice(0,2000)){
-    if(!/^[A-Za-z0-9_-]{1,100}$/.test(key)||["__proto__","constructor","prototype"].includes(key))continue;
-    const m=String(value).match(/^(\d{1,6})\/(\d{1,6})$/);
-    if(m&&Number(m[2])>0&&Number(m[1])<=Number(m[2]))results[key]=m[1]+"/"+m[2];
-  }
-  const count=x=>Number.isSafeInteger(Number(x))&&Number(x)>=0&&Number(x)<=1000000000?Number(x):0;
-  const answered=count(S.stats?.answered),right=Math.min(answered,count(S.stats?.right));
-  const unlocked=[...new Set([6,...(Array.isArray(S.unlocked)?S.unlocked:[])])].filter(v=>Number.isInteger(v)&&v>=6&&v<=11||typeof v==="string"&&/^(sp-|mix-)[A-Za-z0-9_-]{1,80}$/.test(v)).slice(0,1000);
-  return {format:"tarix-testlari-backup",version:2,exportedAt:new Date().toISOString(),
-    profile:{email:normEmail(S.user.email),name:String(S.user.name||"").slice(0,80),handle:String(S.user.handle||"").slice(0,24),avatar:safeAvatarSrc(S.user.avatar),joinedYear:S.user.joinedYear||new Date().getFullYear()},
-    learning:{practiceTokens:0,results,unlocked,stats:{tests:count(S.stats?.tests),right,answered}},
-    legacyClaim:{claimedTokens:Number.isSafeInteger(S.tokens)&&Math.abs(S.tokens)<=1000000000?S.tokens:0,claimedProPlus:isProPlus(S.user),source:"legacy-app-backup"}};
-}
-function legacyShowBackup(){
-  let text;try{text=JSON.stringify(legacyBackupPayload())}catch(e){showModal({title:"Zaxira",message:e.message});return}
-  closeModal();
-  const wrap=document.createElement("div");wrap.id="tarix-modal";wrap.className="modal-backdrop";
-  wrap.innerHTML=`<div class="modal-card left" role="dialog" aria-modal="true"><h3 class="modal-title">Natijalar zaxirasi</h3><p class="modal-msg">Matnni nusxalang. Yangi ilovada xuddi shu email bilan kirib, Hisob → Zaxira matnini joylash bo‘limiga qo‘ying. Eski ilovani o‘chirmang.</p><textarea id="legacy-backup-text" class="field-input" readonly rows="6" style="font-family:monospace;font-size:11px;resize:vertical" aria-label="Natijalar zaxirasi"></textarea><p id="legacy-backup-status" class="upd-msg" role="status" aria-live="polite"></p><div class="btn-stack"><button class="btn btn-primary" type="button" onclick="legacyCopyBackup(this)">Zaxira matnini nusxalash</button><button class="btn btn-secondary" type="button" onclick="legacyShowApkOffer()">Yangilanishga qaytish</button></div></div>`;
-  wrap.addEventListener("click",e=>{if(e.target===wrap)closeModal()});document.body.appendChild(wrap);
-  const field=document.getElementById("legacy-backup-text");if(field)field.value=text;
-}
-async function legacyCopyBackup(button){
-  const field=document.getElementById("legacy-backup-text"),status=document.getElementById("legacy-backup-status");if(!field)return;
-  if(button)button.disabled=true;
-  let copied=false;
-  try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(field.value);copied=true}}catch(e){}
-  if(!copied){try{field.focus();field.select();copied=document.execCommand?.("copy")===true}catch(e){}}
-  if(status)status.textContent=copied?"Zaxira matni nusxalandi. Uni yangi ilovaga joylang.":"Avtomatik nusxalanmadi. Yuqoridagi matnni bosib ushlab, barchasini tanlang va nusxalang.";
-  if(button)button.disabled=false;
-}
-function legacyOpenApk(){
-  const release=legacyApkRelease;
-  if(!legacyValidApkPayload(release)){showModal({title:"Yangilanish",message:"Avval yangilanishni qayta tekshiring."});return}
-  // Original Capacitor Bridge opens external HTTPS navigation with ACTION_VIEW.
-  // No old application data is deleted; Android/browser handles the first APK.
-  window.location.assign(release.url);
-  closeModal();
-}
-function legacyShowApkOffer(){
-  const release=legacyApkRelease;if(!legacyValidApkPayload(release))return;
-  closeModal();
-  const wrap=document.createElement("div");wrap.id="tarix-modal";wrap.className="modal-backdrop";
-  wrap.innerHTML=`<div class="modal-card left" role="dialog" aria-modal="true"><h3 class="modal-title">Yangi Android ilovasi</h3><p class="modal-msg"><b>v${esc(release.versionName)}</b> · ${(release.bytes/1048576).toFixed(1)} MB</p><p class="modal-msg">APKni shu yerdan yuklab olasiz. Android o‘rnatish oynasidagi tasdiqni bosing. Eski “Tarix testlari” yoniga sinov nusxasi o‘rnatiladi. Sinov nusxasi avval o‘rnatilgan bo‘lsa, o‘sha yangilanadi. Eski ilovani o‘chirmang.</p><p class="modal-msg">${esc(release.notes)}</p><div class="btn-stack">${S.user?`<button class="btn btn-secondary" type="button" onclick="legacyShowBackup()">Avval natijalarni zaxiralash</button>`:""}<button class="btn btn-primary" type="button" onclick="legacyOpenApk()">Yangi APKni yuklash</button><button class="btn btn-secondary" type="button" onclick="closeModal()">Hozircha davom etish</button></div></div>`;
-  wrap.addEventListener("click",e=>{if(e.target===wrap)closeModal()});document.body.appendChild(wrap);
-}
-function legacyAnnounceBootstrap(){
-  if(!window.Capacitor?.isNativePlatform?.()||window.Capacitor?.isPluginAvailable?.("TarixApkUpdater"))return;
-  const seen="tarix_legacy_apk_intro_1";try{if(localStorage.getItem(seen))return;localStorage.setItem(seen,"1")}catch(e){}
-  showModal({title:"APK yangilanishi",message:"Yangilash tugmasi endi yangi Android APKsini ham tekshiradi. Hozir tekshirib, yuklash oynasini ochishingiz mumkin. Avvalgi natijalaringiz saqlanadi.",confirmText:"Yangilanishni tekshirish",cancelText:"Keyinroq",onConfirm:()=>checkUpdate(S.user?"upd-h":"upd-w",S.user?"upd-h-msg":"upd-w-msg")});
-}
-
 // ===== YANGILASH =====
 async function checkUpdate(btnId,msgId){
   if(updating||!window.TARIX_UPDATER)return;
@@ -464,14 +362,7 @@ async function checkUpdate(btnId,msgId){
   const setMsg=(txt,cls)=>{if(msg){msg.textContent=txt;msg.className="upd-msg"+(cls?" "+cls:"")}};
   const setBtn=(html)=>{if(btn)btn.innerHTML=html};
   try{
-    setBtn(`${ICO.refresh} <span>APK tekshirilmoqda…</span>`);
-    let release=null,apkError="";
-    try{release=await legacyReadApkRelease()}catch(e){apkError=e.message||"APK tekshiruvi tugamadi."}
-    if(release){
-      setBtn(`${ICO.refresh} <span>Yangilash (${verLabel()})</span>`);
-      setMsg("Yangi APK mavjud: v"+release.versionName+". Yuklash oynasidan davom eting.","ok");
-      legacyShowApkOffer();return;
-    }
+    setBtn(`${ICO.refresh} <span>Yangilanish tekshirilmoqda…</span>`);
     const res=await window.TARIX_UPDATER.update(txt=>setBtn(`${ICO.refresh} <span>${esc(txt)}</span>`));
     if(res.updated){
       setBtn(`${ICO.check} <span>Yangilandi!</span>`);
@@ -479,7 +370,7 @@ async function checkUpdate(btnId,msgId){
       setTimeout(()=>location.reload(),900);
     }else{
       setBtn(`${ICO.refresh} <span>Yangilash (${verLabel()})</span>`);
-      setMsg(apkError||"Ilovaning ichki qismi yangilangan ("+verLabel()+"). Yangi APK hali e’lon qilinmagan.",apkError?"err":"ok");
+      setMsg("Ilova yangilangan ("+verLabel()+").","ok");
     }
   }catch(err){
     setBtn(`${ICO.refresh} <span>Yangilash (${verLabel()})</span>`);
@@ -2196,5 +2087,4 @@ try{
   }
 }catch(e){}
 window.__TARIX_READY__=true;
-setTimeout(legacyAnnounceBootstrap,300);
 S.user?home():auth();

@@ -1,5 +1,7 @@
 # Original APK update bootstrap
 
+> Historical flow for WebOTA 1.10.1. WebOTA 1.10.3 updates the existing app directly. The original signed preview APK manifest is archived at `releases/apk/4/apk-release.json`. The old public endpoint returns 404 so installed 1.10.1 clients can proceed to WebOTA.
+
 This is a minimal, original-APK-compatible WebOTA update, version **1.10.1**, with `minApkCode: 1`. It does not turn the original APK into native v2 or claim to replace its signing identity.
 
 ## Verified original-APK facts
