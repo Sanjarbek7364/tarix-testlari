@@ -43,8 +43,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node source/scripts/apk-release-verify.cjs --manifest "$GITHUB_WORKSPACE/publication/www/apk-release.json"
-          node -e 'const m=require("./publication/www/apk-release.json"); const p=JSON.parse(Buffer.from(m.payload,"base64url")); if(p.versionCode>=5) throw new Error("Refusing to replace an equal or newer release");'
+          manifest="$GITHUB_WORKSPACE/publication/www/apk-release.json"
+          if [[ ! -f "$manifest" ]]; then
+            manifest="$GITHUB_WORKSPACE/publication/releases/apk/4/apk-release.json"
+          fi
+          node source/scripts/apk-release-verify.cjs --manifest "$manifest"
+          node -e 'const m=require(process.argv[1]); const p=JSON.parse(Buffer.from(m.payload,"base64url")); if(p.versionCode>=5) throw new Error("Refusing to replace an equal or newer release");' "$manifest"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" | jq -e --arg sha "$SOURCE_SHA" '.head_sha == $sha and .conclusion == "success" and .status == "completed" and .name == "Build test APK" and .head_branch == "upgrade/professional-v2"' >/dev/null
           gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name tarix-testlari-preview-apk --dir "$RUNNER_TEMP/tarix-apk"
           echo "$APK_SHA256  $RUNNER_TEMP/tarix-apk/app-debug.apk" | sha256sum -c -
