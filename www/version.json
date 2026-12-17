@@ -1,5 +1,5 @@
 {
-  "version": "1.10.10",
+  "version": "1.10.11",
   "minApkCode": 1,
-  "notes": "11-sinf O‘zbekiston tarixining 22 mavzusiga yangi testlar, mavzulararo savollar va maxsus bo‘limlar uchun savollar qo‘shildi."
+  "notes": "10-sinf O‘zbekiston tarixining 32 bo‘limiga yangi testlar, mavzulararo savollar va maxsus bo‘limlar uchun savollar qo‘shildi."
 }
