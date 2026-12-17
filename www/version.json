@@ -1,5 +1,5 @@
 {
-  "version": "1.10.11",
+  "version": "1.10.12",
   "minApkCode": 1,
-  "notes": "10-sinf O‘zbekiston tarixining 32 bo‘limiga yangi testlar, mavzulararo savollar va maxsus bo‘limlar uchun savollar qo‘shildi."
+  "notes": "Milliy sertifikat testlari bo‘limiga yopiq, moslashtirish va yozma topshiriqlardan iborat namuna variant qo‘shildi."
 }

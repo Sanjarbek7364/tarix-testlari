@@ -11793,3 +11793,87 @@ Q("Darslikdagi 1966-yil Toshkent zilzilasi haqidagi parcha olingan «Erk istar k
 ]}
 ]}
 ];
+
+// Milliy sertifikat formatiga mos mualliflik mashqlari.
+const CERTIFICATE_VARIANTS = [{
+  id: 1,
+  title: "Namuna variant",
+  closed: [
+    {
+      prompt: "Quyidagi voqealarni vaqt bo‘yicha tartiblang. 1) Turkiston ASSR tuzildi. 2) Toshkentda Vabo isyoni bo‘ldi. 3) Turkiston general-gubernatorligi tashkil etildi. 4) O‘zbekiston SSRning Buxorodagi birinchi ta’sis qurultoyi o‘tkazildi.",
+      options: ["2 → 3 → 1 → 4", "3 → 2 → 4 → 1", "3 → 2 → 1 → 4", "2 → 4 → 3 → 1"],
+      answer: 2,
+      explanation: "General-gubernatorlik 1867-yilda tashkil etildi. Vabo isyoni 1892-yilda, Turkiston ASSR tuzilishi 1918-yilda, ta’sis qurultoyi 1925-yilda bo‘lgan.",
+      source: "10-sinf O‘zbekiston tarixi (2022), 19–25, 39–45, 105–108 va 121–125-betlar."
+    },
+    {
+      prompt: "1917-yilgi Turkiston Muxtoriyati va 1918-yilgi Turkiston ASSRni qiyoslang. I — faqat Muxtoriyatga xos, II — faqat ASSRga xos, III — ikkalasiga xos. a) Qo‘qonda o‘lka musulmonlari qurultoyi tashabbusi bilan tuzildi. b) Turkiston hududini boshqarish uchun muxtor tuzilma sifatida tashkil etildi. c) RSFSR tarkibida sovetlar qurultoyi qarori bilan tuzildi.",
+      options: ["I–a, II–b, III–c", "I–b, II–c, III–a", "I–c, II–a, III–b", "I–a, II–c, III–b"],
+      answer: 3,
+      explanation: "Qo‘qondagi milliy qurultoy Muxtoriyatni e’lon qildi. Turkiston ASSR sovetlar qurultoyi qarori bilan RSFSR tarkibida tuzildi. Ikkisi ham Turkiston uchun hududiy muxtor tuzilma edi.",
+      source: "10-sinf O‘zbekiston tarixi (2022), 102–108-betlar."
+    },
+    {
+      prompt: "Qaysi qatorda jadidlarning asari va muallifi ikkala o‘rinda ham to‘g‘ri mos keltirilgan?",
+      options: ["Padarkush — Behbudiy / Adibi avval — Munavvarqori", "Padarkush — Avloniy / Adibi avval — Behbudiy", "Munozara — Munavvarqori / Adibi avval — Fitrat", "Munozara — Behbudiy / Adibi avval — Avloniy"],
+      answer: 0,
+      explanation: "«Padarkush»ni Mahmudxo‘ja Behbudiy, «Adibi avval»ni Munavvarqori Abdurashidxonov yozgan. «Munozara» Abdurauf Fitratga tegishli.",
+      source: "10-sinf O‘zbekiston tarixi (2022), jadid namoyandalari va Turkistonda madaniyat mavzulari."
+    },
+    {
+      prompt: "1929-yilgi iqtisodiy inqirozga javoban AQSHda jamoat ishlari va davlatning iqtisodiy roli kengaytirildi. Qaysi arbob va dastur bu belgilarni birgalikda ifodalaydi?",
+      options: ["Vudro Vilson — Yangi erkinlik", "Franklin Ruzvelt — Yangi kurs", "Jon Kennedi — Yangi marralar", "Lindon Jonson — Buyuk jamiyat"],
+      answer: 1,
+      explanation: "Franklin Ruzveltning «Yangi kurs» dasturi Buyuk depressiya davrida bandlikni tiklash va davlat orqali iqtisodiyotni tartibga solish choralarini kuchaytirdi.",
+      source: "10-sinf Jahon tarixi (2022), liberal-demokratik mamlakatlar va urushdan keyingi AQSH mavzulari."
+    },
+    {
+      prompt: "Davlat va unga doir hujjat juftligining qaysi birida ikkala moslik tarixiy voqealarga mos?",
+      options: ["Buxoro — Gandimiyon / Xiva — Zirabuloq", "Buxoro — Lozanna / Xiva — Gandimiyon", "Buxoro — Zirabuloq / Xiva — Gandimiyon", "Buxoro — Zirabuloq / Xiva — San-Stefano"],
+      answer: 2,
+      explanation: "Buxoro amirligi Rossiya bilan Zirabuloq jangidan keyin shartnoma tuzdi. Xiva xonligi Gandimiyon shartnomasini 1873-yilda imzoladi.",
+      source: "10-sinf O‘zbekiston tarixi (2022), 26–32-betlar."
+    },
+    {
+      prompt: "Quyidagi fikrlardan qaysi ikkitasi Xitoy va Yaponiyaning XIX asr ikkinchi yarmidagi islohotlariga mos? 1) Yaponiya Meydzi davrida prefekturalar tuzdi. 2) Xitoy «O‘z-o‘zini kuchaytirish» dasturi boshlanishi bilan monarxiyani tugatdi. 3) Xitoyda dastlab eski boshqaruvni saqlagan holda harbiy-texnik yangilanish ko‘zlandi. 4) Yaponiya 1889-yilgi Konstitutsiya bilan respublika tuzdi.",
+      options: ["1 va 2", "2 va 3", "3 va 4", "1 va 3"],
+      answer: 3,
+      explanation: "Meydzi davrida mahalliy feodal mulklar o‘rniga prefekturalar tuzildi. Xitoyning dastlabki harbiy-texnik islohotlari Sin monarxiyasini tugatmadi. Yaponiyaning 1889-yilgi Konstitutsiyasi imperatorlikni saqlagan.",
+      source: "10-sinf Jahon tarixi (2022), 32–37-betlar."
+    }
+  ],
+  matching: {
+    options: ["Harakatlar strategiyasini amalga oshirish boshlandi", "O‘zbekiston BMTga a’zo bo‘ldi", "Davlat mustaqilligi e’lon qilindi", "Turkiston Muxtoriyati e’lon qilindi", "So‘m muomalaga kiritildi", "Davlat bayrog‘i qabul qilindi"],
+    items: [
+      {prompt: "1991-yil 18-noyabr", answer: 5, explanation: "Oliy Kengash davlat bayrog‘i to‘g‘risidagi qonunni qabul qildi.", source: "11-sinf O‘zbekiston tarixi (2025), 9-bet."},
+      {prompt: "1992-yil 2-mart", answer: 1, explanation: "O‘zbekiston mustaqil davlat sifatida BMT a’zoligiga qabul qilindi.", source: "11-sinf O‘zbekiston tarixi (2025), 119-bet."},
+      {prompt: "1994-yil 1-iyul", answer: 4, explanation: "So‘m vaqtinchalik so‘m-kupon o‘rnini egalladi.", source: "11-sinf O‘zbekiston tarixi (2025), 37-bet."}
+    ]
+  },
+  written: [
+    {
+      prompt: "1925-yilda Butuno‘zbek sovetlarining birinchi ta’sis qurultoyida respublika rahbariyati saylandi.",
+      parts: [
+        {prompt: "Xalq Komissarlari Sovetining raisi kim bo‘ldi?", answers: ["Fayzulla Xo‘jayev", "Fayzulla Xo‘jaev", "F. Xo‘jayev"], explanation: "Fayzulla Xo‘jayev respublika hukumati raisi etib saylandi."},
+        {prompt: "Markaziy Ijroiya Qo‘mitasining raisi kim bo‘ldi?", answers: ["Yo‘ldosh Oxunboboyev", "Yo‘ldosh Oxunboboev", "Y. Oxunboboyev"], explanation: "Yo‘ldosh Oxunboboyev Markaziy Ijroiya Qo‘mitasiga rais bo‘ldi."}
+      ],
+      source: "10-sinf O‘zbekiston tarixi (2022), 121-bet."
+    },
+    {
+      prompt: "1920-yilda Xiva xonligi tugatildi va Xorazm Xalq Sovet Respublikasi tuzildi.",
+      parts: [
+        {prompt: "Taxtdan voz kechgan so‘nggi xonni yozing.", answers: ["Sayid Abdullaxon", "Said Abdullaxon", "Abdullaxon"], explanation: "Said Abdullaxon davlat boshlig‘i sifatida taxtdan voz kechgan so‘nggi Xiva xoni edi."},
+        {prompt: "Yangi respublikaning birinchi Xalq Nozirlar Kengashi raisini yozing.", answers: ["Polvonniyoz hoji Yusupov", "Polvonniyoz Yusupov", "Polvon Niyoz Yusupov", "P. Yusupov"], explanation: "Yosh xivaliklardan Polvonniyoz Yusupov Xalq Nozirlar Kengashining birinchi raisi bo‘ldi."}
+      ],
+      source: "10-sinf O‘zbekiston tarixi (2022), 99–101-betlar."
+    },
+    {
+      prompt: "Ikkinchi jahon urushi yillarida O‘zbekistonda ilm-fan va madaniyat uchun muhim voqealar yuz berdi.",
+      parts: [
+        {prompt: "1943-yilda tashkil etilgan Fanlar akademiyasining birinchi prezidentini yozing.", answers: ["Toshmuhammad Qori-Niyoziy", "Toshmuhammad Qori Niyoziy", "Qori-Niyoziy", "T. Qori-Niyoziy"], explanation: "Matematik olim Toshmuhammad Qori-Niyoziy akademiyaga ilk prezident etib saylandi."},
+        {prompt: "1944-yilda chop etilgan «Navoiy» romanining muallifini yozing.", answers: ["Oybek", "Muso Toshmuhammad o‘g‘li", "Muso Toshmuhammad o‘g‘li Oybek"], explanation: "«Navoiy» romanini Oybek yozgan. Shu davrda uning «Front bo‘ylab» jangnomasi ham yaratildi."}
+      ],
+      source: "10-sinf O‘zbekiston tarixi (2022), 165 va 167-betlar."
+    }
+  ]
+}];
