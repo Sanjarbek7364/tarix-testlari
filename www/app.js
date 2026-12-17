@@ -325,6 +325,10 @@ function showModal({icon=ICO.info,tone="",title,message,confirmText="Tushunarli"
 function calcStats(){
   const entries=Object.entries(S.results||{}).map(([k,v])=>{
     const [r,t]=String(v).split("/").map(Number);
+    if(k.startsWith("sertifikat-")){
+      const variant=CERTIFICATE_VARIANTS.find(item=>`sertifikat-${item.id}`===k);
+      return {key:k,g:"sertifikat",right:r||0,total:t||1,score:v,title:variant?.title||"Milliy sertifikat mashqi",bookTitle:"Milliy sertifikat testlari"};
+    }
     if(k.startsWith("mix-")){
       const g=k.slice(4);
       return {key:k,g,i:"mix",mixed:true,right:r||0,total:t||1,score:v,title:`${g}-sinf · Aralash quiz`,bookTitle:"Aralash quiz"};
@@ -637,7 +641,7 @@ function home(){
     </button>`;
   }).join("");
 
-  app.innerHTML=bar()+adminBanner+`<div class="card-list">${specialCard}${cards}</div>`+
+  app.innerHTML=bar()+adminBanner+`<div class="card-list">${certificateCard("home")}${specialCard}${cards}</div>`+
     `<div class="upd-box"><button id="upd-h" class="btn upd-btn" onclick="checkUpdate('upd-h','upd-h-msg')">${ICO.refresh}<span>Yangilash (${verLabel()})</span></button><div id="upd-h-msg" class="upd-msg"></div></div>`+
     `<div class="note"><span class="note-ico">${ICO.info}</span><span>6-sinfda Qadimgi dunyo tarixi, 7–11-sinflarda O‘zbekiston tarixi, Jahon tarixi va Aralash quiz mavjud. Faqat 6-sinf bepul; to‘g‘ri javob +${CONFIG.rightTokens}, xato javob -${CONFIG.wrongTokens} token.</span></div>`;
   pingPresence();
@@ -1054,9 +1058,142 @@ function allTopics(){
     return renderSub(sub.uz,"uz","O‘zbekiston tarixi")+renderSub(sub.jahon,"jahon","Jahon tarixi");
   }).join("");
 
-  const blocks=spCards+grCards;
+  const blocks=certificateCard("topics")+spCards+grCards;
   const body=blocks?`<div class="card-list">${blocks}</div>`:`<div class="empty-box">Hozircha ochiq mavzular yo‘q. 6-sinf bepul (savollar tez orada), 7–11-sinflar hamda Maxsus bo‘limni token bilan ochishingiz mumkin.<button class="btn btn-primary" onclick="wallet()">Jamg‘armaga o‘tish</button></div>`;
   app.innerHTML=bar("home()")+`<h2>Ochiq mavzular</h2><p class="section-sub">Hozircha yechish uchun tayyor mavzular</p>${body}`;
+}
+
+function certificateCard(origin){
+  return `<button type="button" class="card" onclick="certificateSection('${origin}')">
+    <div class="card-left">
+      <div class="grade-badge">${ICO.navTopics}</div>
+      <div class="card-body"><div class="card-title">Milliy sertifikat testlari</div>
+        <div class="card-meta"><span>${CERTIFICATE_VARIANTS.length} ta mashq varianti</span></div>
+      </div>
+    </div>
+    <span class="card-action">${ICO.chevron}</span>
+  </button>`;
+}
+
+function certificateSection(origin="topics"){
+  if(!S.user){auth();return}
+  clearTimers();closeModal();setNav(origin);
+  const list=CERTIFICATE_VARIANTS.map(variant=>{
+    const best=S.results[`sertifikat-${variant.id}`];
+    const count=variant.closed.length+variant.matching.items.length+variant.written.length;
+    return `<button type="button" class="card" onclick="startCertificate(${variant.id},'${origin}')">
+      <div class="card-left">
+        <div class="grade-badge">${ICO.spark}</div>
+        <div class="card-body"><div class="card-title">${esc(variant.title)}</div>
+          <div class="card-meta"><span>${count} ta topshiriq</span>${best?`<span class="badge-best">Eng yaxshi: ${esc(best)}</span>`:""}</div>
+        </div>
+      </div>
+      <span class="card-action">${ICO.chevron}</span>
+    </button>`;
+  }).join("");
+  app.innerHTML=bar(origin==="home"?"home()":"allTopics()")+
+    `<h2>Milliy sertifikat testlari</h2>
+    <p class="section-sub">Yopiq, moslashtirish va yozma topshiriqlar. Javoblar tahlili topshirgandan keyin ochiladi.</p>
+    <div class="card-list">${list}</div>`;
+  window.scrollTo(0,0);
+}
+
+function startCertificate(id,origin="topics"){
+  const variant=CERTIFICATE_VARIANTS.find(item=>item.id===id);
+  if(!variant||!S.user)return;
+  clearTimers();closeModal();setNav("");
+  const {closed,matching,written}=variant;
+  const closedTasks=closed.map((item,i)=>`<fieldset class="cert-task">
+    <legend>${i+1}. ${esc(item.prompt)}</legend>
+    ${shuffleArr(item.options.map((_,index)=>index)).map((index,letter)=>`<label class="cert-choice">
+      <input type="radio" name="closed-${i}" value="${index}"><span>${LETTERS[letter]}. ${esc(item.options[index])}</span>
+    </label>`).join("")}
+  </fieldset>`).join("");
+  const matchOrder=shuffleArr(matching.options.map((_,index)=>index));
+  const matchList=matchOrder.map(index=>`<li>${esc(matching.options[index])}</li>`).join("");
+  const matchTasks=matching.items.map((item,i)=>`<label class="cert-field">
+    <span>${closed.length+i+1}. ${esc(item.prompt)}</span>
+    <select name="matching-${i}">
+      <option value="">Javobni tanlang</option>
+      ${matchOrder.map((index,letter)=>`<option value="${index}">${LETTERS[letter]}. ${esc(matching.options[index])}</option>`).join("")}
+    </select>
+  </label>`).join("");
+  const writtenStart=closed.length+matching.items.length;
+  const writtenTasks=written.map((item,i)=>`<fieldset class="cert-task">
+    <legend>${writtenStart+i+1}. ${esc(item.prompt)}</legend>
+    ${item.parts.map((part,j)=>`<label class="cert-field">
+      <span>${LETTERS[j].toLowerCase()}) ${esc(part.prompt)}</span>
+      <input type="text" name="written-${i}-${j}" autocomplete="off" maxlength="160">
+    </label>`).join("")}
+  </fieldset>`).join("");
+  app.innerHTML=bar(`leaveCertificate('${origin}')`)+
+    `<h2>${esc(variant.title)}</h2>
+    <form id="certificate-form">
+      <h3>Yopiq savollar</h3>${closedTasks}
+      <h3>Moslashtirish</h3>
+      <div class="q-card"><ol class="cert-match" type="A">${matchList}</ol>${matchTasks}</div>
+      <h3>Yozma topshiriqlar</h3>${writtenTasks}
+      <button type="submit" class="btn btn-primary">Testni topshirish</button>
+    </form>`;
+  window.scrollTo(0,0);
+  const form=document.getElementById("certificate-form");
+  form.addEventListener("submit",event=>{
+    event.preventDefault();
+    finishCertificate(variant,new FormData(form),origin);
+  });
+}
+
+function leaveCertificate(origin){
+  showModal({
+    title:"Testni tark etasizmi?",
+    message:"Topshirilmagan javoblar saqlanmaydi.",
+    cancelText:"Davom etish",
+    confirmText:"Chiqish",
+    onConfirm:()=>certificateSection(origin)
+  });
+}
+
+function normalizeCertificateAnswer(value){
+  return value.normalize("NFKC").toLowerCase().replace(/[‘’ʻʼ'`]/g,"")
+    .replace(/[^\p{L}\p{N}]+/gu," ").trim();
+}
+
+function finishCertificate(variant,values,origin){
+  const {closed,matching,written}=variant;
+  const entries=[];
+  const addChoice=(item,options,number,key)=>{
+    const value=values.get(key);
+    entries.push({number,...item,response:value?options[Number(value)]:"",
+      correct:options[item.answer],ok:value===String(item.answer)});
+  };
+  closed.forEach((item,i)=>addChoice(item,item.options,i+1,`closed-${i}`));
+  matching.items.forEach((item,i)=>addChoice(item, matching.options,closed.length+i+1,`matching-${i}`));
+  const writtenStart=closed.length+matching.items.length;
+  written.forEach((item,i)=>item.parts.forEach((part,j)=>{
+    const response=String(values.get(`written-${i}-${j}`)||"").trim();
+    const normalized=normalizeCertificateAnswer(response);
+    entries.push({...part,number:`${writtenStart+i+1}${LETTERS[j].toLowerCase()}`,
+      source:item.source,response,correct:part.answers[0],
+      ok:normalized!==""&&part.answers.some(answer=>normalizeCertificateAnswer(answer)===normalized)});
+  }));
+  const right=entries.filter(item=>item.ok).length;
+  const key=`sertifikat-${variant.id}`;
+  if(!S.results[key]||right>parseInt(S.results[key],10))S.results[key]=`${right}/${entries.length}`;
+  S.stats.tests=(S.stats.tests||0)+1;
+  S.stats.right=(S.stats.right||0)+right;
+  S.stats.answered=(S.stats.answered||0)+entries.filter(item=>item.response).length;
+  save();setNav(origin);
+  app.innerHTML=bar(`certificateSection('${origin}')`)+
+    `<h2>Javoblar va tahlil</h2>
+    <p class="section-sub"><strong>${right} / ${entries.length} ball</strong> · Har javob bandi 1 ball</p>
+    ${entries.map(item=>`<details class="cert-review">
+      <summary>${esc(item.number)}. ${esc(item.prompt)} <span>${item.ok?"To‘g‘ri":item.response?"Xato":"Javobsiz"}</span></summary>
+      <p>Sizning javobingiz: ${esc(item.response||"Javobsiz")}</p>
+      <p><strong>To‘g‘ri javob:</strong> ${esc(item.correct)}</p>
+      <p>${esc(item.explanation)}</p><p class="cert-source">${esc(item.source)}</p>
+    </details>`).join("")}
+    <button type="button" class="btn btn-primary" onclick="startCertificate(${variant.id},'${origin}')">Qayta ishlash</button>`;
+  window.scrollTo(0,0);
 }
 
 function fmtDate(ts){
@@ -1480,6 +1617,10 @@ async function reviewOrder(id,status){
 }
 
 function openResultEntry(key){
+  if(key.startsWith("sertifikat-")){
+    startCertificate(Number(key.slice("sertifikat-".length)));
+    return;
+  }
   if(key.startsWith("mix-")){
     const g=Number(key.slice(4));
     isSingleGrade(g)?gradeMenu(g):mixedSetup(g);
@@ -1505,7 +1646,7 @@ function resultsOverview(){
     const pct=e.total>0?Math.round((e.right/e.total)*100):0;
     return `<button class="card" onclick="openResultEntry('${esc(e.key)}')">
       <div class="card-left">
-        <div class="grade-badge">${isSpecialId(e.g)||e.mixed?ICO.spark:e.g}</div>
+        <div class="grade-badge">${isSpecialId(e.g)||e.mixed||e.g==="sertifikat"?ICO.spark:e.g}</div>
         <div class="card-body">
           <div class="card-title">${esc(e.title)}</div>
           <div class="card-meta">
@@ -1668,7 +1809,7 @@ function profile(tab,notice="",noticeTone="ok"){
       const pct=e.total>0?Math.round((e.right/e.total)*100):0;
       return `<button class="card" onclick="openResultEntry('${esc(e.key)}')">
         <div class="card-left">
-          <div class="grade-badge">${isSpecialId(e.g)||e.mixed?ICO.spark:e.g}</div>
+          <div class="grade-badge">${isSpecialId(e.g)||e.mixed||e.g==="sertifikat"?ICO.spark:e.g}</div>
           <div class="card-body">
             <div class="card-title">${esc(e.title)}</div>
             <div class="card-meta"><span class="badge-best">${esc(e.score)} · ${pct}%</span><span>${esc(e.mixed?"Aralash quiz":sectionLabel(e.g))}</span></div>
