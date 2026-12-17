@@ -2651,3 +2651,5 @@ h2 {
   margin-top: 6px;
   font-size: 0.85em;
 }
+
+.cert-task legend, .cert-review summary { white-space: pre-line; overflow-wrap: anywhere; }

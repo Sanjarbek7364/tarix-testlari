@@ -1244,16 +1244,20 @@ function finishCertificate(variant,values,origin,retry,expired){
     <p class="section-sub"><strong>${right} / ${entries.length} ball</strong> · Har javob bandi 1 ball</p>
     ${expired?`<p class="section-sub" role="status">Vaqt tugadi. Javoblar avtomatik topshirildi.</p>`:""}
     ${wrong.length?`<button type="button" class="btn btn-secondary cert-retry" onclick="startCertificate(${variant.id},'${origin}','retry')">Xatolarni qayta ishlash (${wrong.length})</button>`:""}
-    ${entries.map(item=>`<details class="cert-review">
+    ${entries.map(renderAnswerReview).join("")}
+    <button type="button" class="btn btn-primary" onclick="startCertificate(${variant.id},'${origin}')">Qayta ishlash</button>`;
+  window.scrollTo(0,0);
+}
+
+function renderAnswerReview(item){
+  return `<details class="cert-review">
       <summary>${esc(item.number)}. ${esc(item.prompt)} <span>${item.ok?"To‘g‘ri":item.response?"Xato":"Javobsiz"}</span></summary>
       <p>Sizning javobingiz: ${esc(item.response||"Javobsiz")}</p>
       <p><strong>To‘g‘ri javob:</strong> ${esc(item.correct)}</p>
       <p>${esc(item.explanation)}</p>
       ${item.evidence?.map(quote=>`<blockquote class="cert-evidence">«${esc(quote.text)}» <cite>${esc(quote.source)}</cite></blockquote>`).join("")||""}
       <p class="cert-source">${esc(item.source)}</p>
-    </details>`).join("")}
-    <button type="button" class="btn btn-primary" onclick="startCertificate(${variant.id},'${origin}')">Qayta ishlash</button>`;
-  window.scrollTo(0,0);
+    </details>`;
 }
 
 function fmtDate(ts){
@@ -2080,11 +2084,11 @@ function shuffleQuestionOpts(qs){
   return (qs||[]).map(item=>{
     if(!item||!Array.isArray(item.o))return item;
     const order=shuffleArr(item.o.map((_,idx)=>idx));
-    return {q:item.q,o:order.map(idx=>item.o[idx]),a:order.indexOf(item.a)};
+    return {...item,o:order.map(idx=>item.o[idx]),a:order.indexOf(item.a)};
   });
 }
 function runQuiz(state){
-  T=Object.assign({},state,{qs:shuffleQuestionOpts(state.qs)});
+  T=Object.assign({},state,{qs:shuffleQuestionOpts(state.qs),responses:new Map()});
   clearTimers();closeModal();setNav("");
   timerId=setInterval(()=>{
     T.left--;
@@ -2197,6 +2201,7 @@ function pick(k,el){
   if(T.locked||T.done)return;
   T.locked=true;
   const q=T.qs[T.n],ok=k===q.a,btns=[...document.querySelectorAll(".opt")];
+  if(q.source)T.responses.set(T.n,k);
   if(ok){T.right++;S.tokens+=CONFIG.rightTokens}else{T.wrong++;S.tokens-=CONFIG.wrongTokens}
   save();
 
@@ -2252,6 +2257,12 @@ function finish(){
   const backFn=T.mixed?`mixedSetup(${T.g})`:T.subj?`subjectTopics(${T.g},'${T.subj}')`:`topics(${gArg})`;
   const backLbl=T.mixed?"Aralash quiz sozlamalari":"Mavzular";
 
+  const review=T.qs.map((q,i)=>{
+    if(!q.source)return "";
+    const index=T.responses.get(i);
+    return renderAnswerReview({...q,number:i+1,prompt:q.q,response:q.o[index]||"",correct:q.o[q.a],ok:index===q.a});
+  }).join("");
+
   app.innerHTML=bar(backFn)+
     `<h2>Natija</h2>
     <div class="res-card">
@@ -2271,7 +2282,8 @@ function finish(){
     <div class="btn-stack">
       <button class="btn btn-primary" onclick="${retryFn}">Qayta ishlash</button>
       <button class="btn btn-secondary" onclick="${backFn}">${backLbl}</button>
-    </div>`;
+    </div>
+    ${review?`<h3>Javoblar va tahlil</h3>${review}`:""}`;
 }
 
 window.__tarixHandleBack=handleBackAction;
