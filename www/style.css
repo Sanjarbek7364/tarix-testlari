@@ -2610,3 +2610,44 @@ h2 {
   margin: 10px 0 0;
   line-height: 1.45;
 }
+
+.cert-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0 4px;
+}
+
+.cert-actions:empty {
+  display: none;
+}
+
+.cert-clock {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.cert-retry {
+  margin-bottom: 14px;
+}
+
+.cert-evidence {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-inline-start: 3px solid var(--primary-blue);
+  background: var(--blue-soft);
+}
+
+.cert-evidence cite {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.85em;
+}
