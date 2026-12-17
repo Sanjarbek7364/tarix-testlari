@@ -209,7 +209,10 @@ const isMixId=id=>typeof id==="string"&&id.startsWith("mix-");
 const sectionLabel=id=>isSpecialId(id)?(getBook(id)?.title||"Maxsus bo‘lim"):isMixId(id)?`${id.slice(4)}-sinf · Aralash quiz`:`${id}-sinf`;
 const isSectionOpen=(id,price)=>isFreeUser()||S.unlocked.includes(id)||price===0;
 const isGradeOpen=g=>isSectionOpen(g,CONFIG.price[g]);
-const isSpecialOpen=id=>isSectionOpen(id,CONFIG.specialPrice??100);
+const isSpecialOpen=id=>{
+  const legacyId=getBook(id)?.legacyUnlockId;
+  return isSectionOpen(id,CONFIG.specialPrice??100)||Boolean(legacyId&&S.unlocked.includes(legacyId));
+};
 function getGradeSubjects(g){
   const b=BOOKS[g];
   const uzCustom=(typeof BOOKS_UZ!=="undefined"&&BOOKS_UZ[g]&&BOOKS_UZ[g].topics)?BOOKS_UZ[g].topics:null;
