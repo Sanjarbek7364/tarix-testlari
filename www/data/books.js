@@ -11876,4 +11876,694 @@ const CERTIFICATE_VARIANTS = [{
       source: "10-sinf O‘zbekiston tarixi (2022), 165 va 167-betlar."
     }
   ]
+}, {
+  "id": 2,
+  "title": "1-variant · To‘liq test",
+  "closed": [
+    {
+      "prompt": "Quyidagi voqealarni qadimgisidan yangisiga qarab joylashtiring. 1) Nasr Iloqxon Buxoroni egalladi. 2) Dandanaqon jangida G‘aznaviylar mag‘lub bo‘ldi. 3) Qutbiddin Muhammad Xorazm hokimi bo‘ldi. 4) Saljuqiy Tug‘rulbek Bag‘dodga kirdi.",
+      "options": [
+        "1 → 2 → 4 → 3",
+        "1 → 2 → 3 → 4",
+        "1 → 4 → 2 → 3",
+        "2 → 1 → 4 → 3"
+      ],
+      "answer": 0,
+      "explanation": "Nasr Iloqxon 999-yilda Buxoroni egalladi. Dandanaqon jangi 1040-yilda, Tug‘rulbekning Bag‘dodga kirishi 1055-yilda, Qutbiddin Muhammadning tayinlanishi 1097-yilda bo‘lgan. Dandanaqondagi g‘alaba saljuqiylarning g‘arbga siljishidan oldin yuz berdi.",
+      "source": "7-sinf O‘zbekiston tarixi (2022), 30–35-mavzular hamda 7-sinf Jahon tarixi (2022), 9–10-mavzular."
+    },
+    {
+      "prompt": "Afina tarixiga oid uchta belgi berilgan. I) Qonunlar yozma shaklga keltirildi. II) Qarzi tufayli fuqaroni qul qilish tartibi bekor qilindi. III) Parfenon barpo etilgan davrda Afina demokratiyasi yuksaldi. Qaysi qatorda arboblar to‘g‘ri taqsimlangan?",
+      "options": [
+        "I – Perikl, II – Solon, III – Drakont",
+        "I – Solon, II – Drakont, III – Perikl",
+        "I – Drakont, II – Solon, III – Perikl",
+        "I – Drakont, II – Perikl, III – Solon"
+      ],
+      "answer": 2,
+      "explanation": "Drakont yozma qonunlari bilan, Solon esa qarz qulligini bekor qilgan islohoti bilan tanilgan. Parfenon qurilishi Perikl davriga to‘g‘ri keladi. Yozma qonun chiqarilishi bilan qarz qulligining bekor qilinishi ikki alohida tarixiy qadam edi.",
+      "source": "6-sinf Qadimgi dunyo tarixi, Afina demokratiyasi va Yunoniston madaniyati mavzulari."
+    },
+    {
+      "prompt": "Numizmatik tavsiflarda ikki kamyob belgi bor. I) Chig‘atoy ulusida kumush pul muomalasini uyg‘unlashtirish. II) Temuriylar davrida savdoga qulay mis fuluslarni yagona tartibga solish. Islohotchilarni aniqlang.",
+      "options": [
+        "I – Mahmud Yalavoch, II – Mirzo Ulug‘bek",
+        "I – Mahmud Yalavoch, II – Shohrux Mirzo",
+        "I – Mas’udbek, II – Mirzo Ulug‘bek",
+        "I – Mas’udbek, II – Shohrux Mirzo"
+      ],
+      "answer": 2,
+      "explanation": "Chig‘atoy ulusidagi kumush pul islohoti Mas’udbek bilan, temuriylarning mis fuluslari islohoti Ulug‘bek bilan bog‘liq. Mahmud Yalavoch ulus boshqaruvida ishlagan, shu bois ikki noibning faoliyatini farqlash kerak.",
+      "source": "8-sinf O‘zbekiston tarixi (2023), 6–7 va 21-mavzular."
+    },
+    {
+      "prompt": "I) Qirol hokimiyatiga ayrim huquqiy cheklovlar qo‘ygan 1215-yilgi hujjat. II) 1302-yilda qirol va papa ziddiyati sharoitida chaqirilgan tabaqaviy yig‘in. III) 1356-yilda imperator saylovini kurfyurstlar orqali tartibga solgan hujjat. Moslikni toping.",
+      "options": [
+        "I – Oltin bulla, II – General shtatlar, III – Buyuk erkinlik xartiyasi",
+        "I – Buyuk erkinlik xartiyasi, II – Reyxstag, III – Oltin bulla",
+        "I – Buyuk erkinlik xartiyasi, II – General shtatlar, III – Oltin bulla",
+        "I – Buyuk erkinlik xartiyasi, II – General shtatlar, III – Vorms konkordati"
+      ],
+      "answer": 2,
+      "explanation": "Xartiya Angliyada qirol Ioann davrida qabul qilingan. Filipp IV Fransiyada General shtatlarni chaqirgan. Karl IVning Oltin bullasi imperator saylovi qoidalarini belgiladi. Vorms konkordati esa imperator va cherkov o‘rtasidagi investitura nizosiga oid.",
+      "source": "8-sinf Jahon tarixi (2024), 1, 4 va 6-mavzular."
+    },
+    {
+      "prompt": "XIV asrning ikkinchi yarmi va XV asr boshlaridagi voqealar ikki xil siyosiy natijaga sabab bo‘ldi. I) Amir Temurning To‘xtamishga qarshi yurishlari. II) Anqara jangi. Qaysi qator natijalarni aniq tavsiflaydi?",
+      "options": [
+        "I – Oltin O‘rda taxti Temuriylarga o‘tdi, II – Boyazid taxtini saqlab qoldi",
+        "I – Qrim xonligi tugatildi, II – Usmoniy shahzodalari o‘rtasida taxt kurashi boshlandi",
+        "I – Oltin O‘rda zaiflashdi, II – Usmoniy shahzodalari o‘rtasida taxt kurashi boshlandi",
+        "I – Oltin O‘rda zaiflashdi, II – Konstantinopol Usmoniylar qo‘liga o‘tdi"
+      ],
+      "answer": 2,
+      "explanation": "To‘xtamishning mag‘lubiyatlari Oltin O‘rdaning qudratini pasaytirdi. 1402-yilda Boyazid asir tushgach, uning o‘g‘illari taxt uchun kurashdi. Konstantinopolni Usmoniylar boshqa davrda, 1453-yilda egalladi.",
+      "source": "8-sinf O‘zbekiston tarixi (2023), 12–16-mavzular va 8-sinf Jahon tarixi (2024), 11 va 13-mavzular."
+    },
+    {
+      "prompt": "Yuz yillik urushga oid voqea va oqibatlar orasidan qaysi qatordagi ikkala moslik to‘g‘ri?",
+      "options": [
+        "Puate – inglizlar Kaledan ayrildi / Orlean – inglizlar shaharni egalladi",
+        "Puate – Janna d’Ark asir tushdi / Orlean – fransuzlar qamalni yorib chiqdi",
+        "Puate – Fransiya qiroli asir tushdi / Orlean – urush shu yerda rasman tugadi",
+        "Puate – Fransiya qiroli asir tushdi / Orlean – fransuzlar qamalni yorib chiqdi"
+      ],
+      "answer": 3,
+      "explanation": "1356-yilgi Puate jangida Ioann II asirga tushdi. 1429-yilda Orlean qamali tugatildi va Fransiya tashabbusni qaytarib ola boshladi. Ushbu muvaffaqiyat urushning yakuni bilan bir voqea emas, urush 1453-yilda tugagan.",
+      "source": "8-sinf Jahon tarixi (2024), 2-mavzu."
+    },
+    {
+      "prompt": "Ashtarxoniylardan mang‘itlar boshqaruviga o‘tishni kuzatayotgan tadqiqotchi uch belgini ajratdi. I) 1708-yilgi pul islohoti. II) XVII asrda Samarqanddagi Sherdor madrasasi qurilishiga homiylik. III) XVIII asr o‘rtalarida mang‘itlar hokimiyatining rasmiylashuvi. To‘g‘ri moslikni toping.",
+      "options": [
+        "I – Ubaydullaxon II, II – Imomqulixon, III – Doniyolbiy",
+        "I – Ubaydullaxon II, II – Yalangto‘sh Bahodir, III – Muhammad Rahimbiy",
+        "I – Nodir Muhammad, II – Yalangto‘sh Bahodir, III – Shohmurod",
+        "I – Abulfayzxon, II – Yalangto‘sh Bahodir, III – Muhammad Rahimbiy"
+      ],
+      "answer": 1,
+      "explanation": "Pul islohoti Ubaydullaxon II hukmronligida o‘tkazilgan. Sherdor madrasasiga Samarqand hokimi Yalangto‘sh Bahodir homiylik qilgan. Mang‘itlarning rasmiy hukmronligi Muhammad Rahimbiy davrida boshlangan, Doniyolbiy esa keyin amalda hokimiyatni boshqargan.",
+      "source": "9-sinf O‘zbekiston tarixi (2024), 10, 12–14-mavzular."
+    },
+    {
+      "prompt": "Savdo tarmoqlari uchun I – Ganza, II – Venetsiya, III – ikkalasiga xos deb oling. a) Asosiy faoliyat maydonlaridan biri Boltiq va Shimoliy dengizlar edi. b) Adriatika va O‘rta dengizning sharqiy qismi bilan uzviy bog‘landi. c) Shahar savdogarlari dengiz savdosi orqali boyidi. Moslikni belgilang.",
+      "options": [
+        "I–a, II–b, III–c",
+        "I–a, II–c, III–b",
+        "I–c, II–b, III–a",
+        "I–b, II–a, III–c"
+      ],
+      "answer": 0,
+      "explanation": "Ganza Shimoliy Yevropadagi shaharlar ittifoqi bo‘lgan. Venetsiya Sharqiy O‘rta dengiz savdosida vositachilik qilgan. Dengiz savdosidan manfaatdorlik har ikkalasiga xos, Adriatika esa Venetsiyaning alohida geografik tayanchi edi.",
+      "source": "8-sinf Jahon tarixi (2024), 6–7-mavzular."
+    },
+    {
+      "prompt": "Uch tarixiy asarda mualliflar faoliyat yuritgan siyosiy va madaniy muhitni ajrating. I) «Buxoro tarixi». II) «Abdullanoma». III) «Firdavs ul-iqbol». Mos muhitlar ketma-ketligini toping.",
+      "options": [
+        "I – Somoniylar, II – Buxoro mang‘itlari, III – Xiva qo‘ng‘irotlari",
+        "I – Somoniylar, II – Ashtarxoniylar, III – Xiva qo‘ng‘irotlari",
+        "I – Qoraxoniylar, II – Shayboniylar, III – Qo‘qon minglari",
+        "I – Somoniylar, II – Shayboniylar, III – Xiva qo‘ng‘irotlari"
+      ],
+      "answer": 3,
+      "explanation": "Narshaxiy asari Somoniylar davriga mansub. Hofiz Tanish Buxoriy «Abdullanoma»da Shayboniy Abdullaxon II davrini yoritgan. Munis boshlagan va Ogahiy davom ettirgan «Firdavs ul-iqbol» Xivada qo‘ng‘irotlar muhitida yaratilgan.",
+      "source": "7-sinf O‘zbekiston tarixi (2022), 18–25-mavzular hamda 9-sinf O‘zbekiston tarixi (2024), 36-mavzu."
+    },
+    {
+      "prompt": "XIX asr oxirida Afrika taqsimoti va undan keyingi qarshilikka oid uchta faktni moslang. I) Mustamlaka da’volarini rasmiylashtirish qoidalari muhokamasi. II) Kongo bilan bog‘liq mustamlaka loyihasi. III) Italiyaning Efiopiyadagi mag‘lubiyati.",
+      "options": [
+        "I – Berlin konferensiyasi, II – Leopold II, III – Omdurman jangi",
+        "I – Berlin konferensiyasi, II – Leopold II, III – Adua jangi",
+        "I – Berlin konferensiyasi, II – Sesil Rods, III – Adua jangi",
+        "I – Bryussel konferensiyasi, II – Leopold II, III – Adua jangi"
+      ],
+      "answer": 1,
+      "explanation": "1884–1885-yillardagi Berlin konferensiyasi Afrika hududlarini egallash qoidalarini muhokama qildi. Leopold II Kongo bilan, Adua jangi 1896-yilgi Efiopiya g‘alabasi bilan bog‘liq. Bryussel konferensiyasining asosiy mavzularidan biri qul savdosiga qarshi choralar edi.",
+      "source": "10-sinf Jahon tarixi (2022), 8-mavzu."
+    },
+    {
+      "prompt": "O‘lkadagi ma’rifat tarmog‘i axborot tarqatish, maktab uchun qo‘llanma va sahna asari orqali rivojlangan. Qaysi qatorda aynan shu tartibda va to‘g‘ri mualliflar bilan uchta misol berilgan?",
+      "options": [
+        "«Oyina» – Behbudiy / «Ikkinchi muallim» – Munavvarqori / «Padarkush» – Avloniy",
+        "«Shuhrat» – Behbudiy / «Adibi soniy» – Munavvarqori / «Padarkush» – Avloniy",
+        "«Oyina» – Avloniy / «Adibi avval» – Behbudiy / «Padarkush» – Munavvarqori",
+        "«Shuhrat» – Avloniy / «Adibi soniy» – Munavvarqori / «Padarkush» – Behbudiy"
+      ],
+      "answer": 3,
+      "explanation": "«Shuhrat» gazetasi Abdulla Avloniy, «Adibi soniy» Munavvarqori, «Padarkush» esa Behbudiy faoliyatiga bog‘liq. «Oyina» Behbudiyning jurnali bo‘lsa, «Ikkinchi muallim» Avloniy yozgan darslikdir.",
+      "source": "10-sinf O‘zbekiston tarixi (2022), 11–13-mavzular."
+    },
+    {
+      "prompt": "I) Sedan jangi. II) Germaniya imperiyasi Versalda e’lon qilinishi. III) Parij kommunasi tuzilishi. Qaysi javob ketma-ketlikni ham, voqealardan birining oqibatini ham to‘g‘ri beradi?",
+      "options": [
+        "I → II → III, Sedan mag‘lubiyati Ikkinchi imperiya qulashini tezlashtirdi",
+        "I → II → III, Versal marosimi Fransiya va Germaniyani bir davlatga birlashtirdi",
+        "I → III → II, Parij kommunasi Prussiya imperatorini taxtga chiqardi",
+        "II → I → III, Versal marosimi Fransiyada Ikkinchi imperiyani tikladi"
+      ],
+      "answer": 0,
+      "explanation": "Sedan 1870-yil sentyabrda bo‘ldi va Napoleon III asir tushgach Fransiyada imperiya quladi. Germaniya imperiyasi 1871-yil yanvarda e’lon qilindi, Parij kommunasi esa o‘sha yil martda tuzildi.",
+      "source": "10-sinf Jahon tarixi (2022), 3-mavzu."
+    },
+    {
+      "prompt": "Buxoroga oid birinchi kelishuv va keyingi temiryo‘l atrofidagi o‘zgarishlarni qaysi qator tarixiy izchillik bilan ifodalaydi?",
+      "options": [
+        "Zirabuloqdan keyin Buxoro xonligi tugatildi, temiryo‘l Buxoroni Rossiya bozoridan ajratdi",
+        "Gandimiyondan keyin amir mustaqillikka erishdi, temiryo‘l hududiy savdoni xonadonga chekladi",
+        "Gandimiyondan keyin Buxoro Farg‘ona viloyatiga aylandi, temiryo‘l Kogonning savdo ahamiyatini oshirdi",
+        "Zirabuloqdan keyin siyosiy qaramlik kuchaydi, temiryo‘l Kogonning savdo ahamiyatini oshirdi"
+      ],
+      "answer": 3,
+      "explanation": "Zirabuloqdagi mag‘lubiyatdan keyin Buxoro amirligi Rossiyaga qaramlashgan, hukmdorlik esa saqlangan. Temiryo‘l Yangi Buxoro, ya’ni Kogonning rivojlanishiga turtki bergan. Gandimiyon shartnomasi Xiva bilan tuzilgan.",
+      "source": "10-sinf O‘zbekiston tarixi (2022), 3 va 8-mavzular."
+    },
+    {
+      "prompt": "Ikkinchi jahon urushi davridagi uch uchrashuvni qarorlari bilan juftlang. I) G‘arbiy Yevropada ikkinchi front ochilishi muhokamasi. II) Germaniyaning urushdan keyingi hududiy boshqaruvi va BMTga doir kelishuvlar. III) Germaniya taslimidan keyingi okkupatsiya va demilitarizatsiya tamoyillari. Qaysi ketma-ketlik mos?",
+      "options": [
+        "I – Potsdam, II – Yalta, III – Tehron",
+        "I – Tehron, II – Potsdam, III – Yalta",
+        "I – Yalta, II – Tehron, III – Potsdam",
+        "I – Tehron, II – Yalta, III – Potsdam"
+      ],
+      "answer": 3,
+      "explanation": "1943-yildagi Tehron uchrashuvida ikkinchi front masalasi hal qilindi. 1945-yil fevralidagi Yaltada Germaniya va BMT bo‘yicha kelishildi. Potsdam Germaniya taslim bo‘lganidan keyin okkupatsiya tamoyillarini aniqlashtirdi.",
+      "source": "10-sinf Jahon tarixi (2022), 14-mavzu."
+    },
+    {
+      "prompt": "I) «Hidoya». II) «Qonuni Mas’udiy». III) «Tib qonunlari». Qaysi qator asarlarni ularning asosiy ilmiy vazifasi bilan bog‘laydi?",
+      "options": [
+        "I – fiqh, II – astronomiya, III – tabobat",
+        "I – tabobat, II – astronomiya, III – fiqh",
+        "I – fiqh, II – tabobat, III – astronomiya",
+        "I – astronomiya, II – fiqh, III – tabobat"
+      ],
+      "answer": 0,
+      "explanation": "Marg‘inoniyning «Hidoya»si fiqhga, Beruniyning «Qonuni Mas’udiy»si astronomiyaga, Ibn Sinoning «Tib qonunlari» tabobatga bag‘ishlangan. Ikki asarda «qonun» so‘zi borligi ularning ilmiy sohasi bir xil ekanini bildirmaydi.",
+      "source": "7-sinf O‘zbekiston tarixi (2022), 43–44 va 53–56-mavzular hamda 11-sinf O‘zbekiston tarixi (2025), 15-mavzu."
+    },
+    {
+      "prompt": "Pireney yarimoroli davlatlarining XV asrdagi siyosatini tahlil qiling. I) 1415-yilda Seutani egalladi. II) Kastiliya bilan sulolaviy ittifoq tuzdi. III) 1492-yilda tugatilgan musulmon davlati edi. To‘g‘ri moslikni toping.",
+      "options": [
+        "I – Kastiliya, II – Aragon, III – Navarra",
+        "I – Portugaliya, II – Navarra, III – Granada",
+        "I – Aragon, II – Portugaliya, III – Granada",
+        "I – Portugaliya, II – Aragon, III – Granada"
+      ],
+      "answer": 3,
+      "explanation": "Portugaliya Seutadagi tayanchni egallagan. Kastiliyalik Izabella va Aragonlik Ferdinandning nikohi sulolaviy yaqinlashuvni boshlab bergan. 1492-yilda Granada egallangan. Navarra Granada bilan bir xil davlat bo‘lmagan.",
+      "source": "8-sinf Jahon tarixi (2024), 8-mavzu."
+    },
+    {
+      "prompt": "Quyidagi tarixiy burilishlarni oldin sodir bo‘lganidan keyin sodir bo‘lganiga qarab joylashtiring. 1) O‘tror voqeasi. 2) Jaloliddin Manguberdi Parvonda g‘alaba qozondi. 3) Chingizxon vafot etdi. 4) Mas’udbek kumush pul islohotini o‘tkazdi.",
+      "options": [
+        "1 → 3 → 2 → 4",
+        "1 → 2 → 3 → 4",
+        "1 → 2 → 4 → 3",
+        "2 → 1 → 3 → 4"
+      ],
+      "answer": 1,
+      "explanation": "O‘tror voqeasi 1218-yilda, Parvon jangi 1221-yilda bo‘lgan. Chingizxon 1227-yilda vafot etgan, Mas’udbekning kumush pul islohoti 1271-yilga to‘g‘ri keladi. Pul islohoti dastlabki istilodan bir necha o‘n yil keyin o‘tkazilgan.",
+      "source": "8-sinf O‘zbekiston tarixi (2023), 2, 4 va 6–7-mavzular."
+    },
+    {
+      "prompt": "Osiyodagi yigirmanchi asr siyosiy burilishlarida natijalarni ajrating. I) 1911–1912-yillardagi Sinxay inqilobi. II) 1949-yilda Pekinda e’lon qilingan yangi davlat. III) 1950–1953-yillardagi Koreya urushi yakuni. Qaysi qator to‘g‘ri?",
+      "options": [
+        "I – Min sulolasi tugadi, II – Xitoy Xalq Respublikasi tuzildi, III – Koreya yagona davlatga birlashdi",
+        "I – Sin sulolasi tugadi, II – Gomindan Pekinda hokimiyatga keldi, III – yarimorolning bo‘linishi saqlandi",
+        "I – Xitoy Xalq Respublikasi tuzildi, II – Sin sulolasi tugadi, III – Koreya yagona davlatga birlashdi",
+        "I – Sin sulolasi tugadi, II – Xitoy Xalq Respublikasi tuzildi, III – yarimorolning bo‘linishi saqlandi"
+      ],
+      "answer": 3,
+      "explanation": "Sinxay natijasida imperatorlik tugatildi. Xitoy Xalq Respublikasi esa 1949-yil e’lon qilindi, Gomindan Tayvanga chekindi. Koreya urushining sulhi ikki Koreyani birlashtirmagan.",
+      "source": "10-sinf Jahon tarixi (2022), 6 va 25-mavzular."
+    },
+    {
+      "prompt": "1960–1980-yillardagi Orol inqirozini tushuntiruvchi sabab–oqibat zanjiri qaysi?",
+      "options": [
+        "Dengiz sathi tushdi → avval suv omborlari bo‘shatildi → dengizga daryo suvi ko‘proq yetib bordi",
+        "Sug‘orma ekin maydoni kengaydi → daryolardan suv olish ortdi → dengizga suv kamroq yetib bordi",
+        "Sug‘orma ekin maydoni kengaydi → daryolarga qaytadigan suv ortdi → dengizning suv hajmi oshdi",
+        "Dengiz sathi tushdi → dehqonchilik g‘allaga almashtirildi → daryo oqimi tarixiy hajmiga qaytdi"
+      ],
+      "answer": 1,
+      "explanation": "Paxtachilik va boshqa sug‘orma ekinlar uchun Amudaryo hamda Sirdaryodan suv olish ko‘paydi. Orolga yetib boradigan suv kamaydi, sath pasaydi va sho‘rlanish kuchaydi. Sug‘orish uchun suvning ko‘p olinishi sath pasayishining sabablaridan edi.",
+      "source": "10-sinf O‘zbekiston tarixi (2022), 29–30-mavzular."
+    },
+    {
+      "prompt": "Sovuq urush boshida ikki tarmoq shakllandi. G‘arb va Sharq tuzilmalari qaysi qatorda iqtisodiy, so‘ng harbiy tartibda to‘g‘ri ko‘rsatilgan?",
+      "options": [
+        "G‘arb – Marshall rejasi, NATO / Sharq – O‘IYK, Varshava shartnomasi",
+        "G‘arb – O‘IYK, NATO / Sharq – Marshall rejasi, Varshava shartnomasi",
+        "G‘arb – Marshall rejasi, Varshava shartnomasi / Sharq – O‘IYK, NATO",
+        "G‘arb – O‘IYK, Varshava shartnomasi / Sharq – Marshall rejasi, NATO"
+      ],
+      "answer": 0,
+      "explanation": "Marshall rejasi G‘arbiy Yevropani tiklashga qaratilgan iqtisodiy yordam, NATO esa harbiy ittifoq edi. Sharqda O‘zaro iqtisodiy yordam kengashi iqtisodiy hamkorlikni, Varshava shartnomasi harbiy ittifoqni ifodaladi.",
+      "source": "10-sinf Jahon tarixi (2022), 15–16 va 20-mavzular."
+    },
+    {
+      "prompt": "Quyidagi ma’muriy o‘zgarishlardan qaysi ikkitasi to‘g‘ri ifodalangan? 1) 1924-yilgi chegaralanishdan keyin Tojikiston ASSR O‘zbekiston SSR tarkibida bo‘lgan. 2) 1929-yilda Tojikiston ittifoqdosh respublikaga aylangan. 3) 1930-yilda O‘zbekiston SSR poytaxti Toshkentdan Samarqandga ko‘chirilgan. 4) 1924-yilgi chegaralanish Turkiston ASSRni o‘zgarishsiz qoldirgan.",
+      "options": [
+        "1 va 2",
+        "3 va 4",
+        "2 va 4",
+        "1 va 3"
+      ],
+      "answer": 0,
+      "explanation": "Tojikiston avval O‘zbekiston SSR tarkibidagi muxtor respublika edi, 1929-yilda ittifoqdosh respublikaga aylandi. 1930-yilda poytaxt aks yo‘nalishda, Samarqanddan Toshkentga ko‘chirilgan. Turkiston ASSR o‘rnida yangi hududiy birliklar shakllangan.",
+      "source": "10-sinf O‘zbekiston tarixi (2022), 20–21-mavzular."
+    },
+    {
+      "prompt": "Qaysi qatorda Sharqiy Yevropadagi norozilik va islohot yillari tegishli mamlakatlar bilan to‘g‘ri moslangan?",
+      "options": [
+        "1956 – Vengriya, 1968 – Polsha, 1980 – Chexoslovakiya",
+        "1956 – Polsha, 1968 – Vengriya, 1980 – Chexoslovakiya",
+        "1956 – Chexoslovakiya, 1968 – Polsha, 1980 – Vengriya",
+        "1956 – Vengriya, 1968 – Chexoslovakiya, 1980 – Polsha"
+      ],
+      "answer": 3,
+      "explanation": "1956-yilgi Vengriya inqirozi va 1968-yilgi Praga bahori sovet harbiy aralashuvi bilan yakunlangan. 1980-yilda Polshada «Solidaritet» mustaqil kasaba uyushmasi shakllandi. Praga bahori Polshaning voqeasi bo‘lmagan.",
+      "source": "10-sinf Jahon tarixi (2022), 23-mavzu."
+    },
+    {
+      "prompt": "Davlat boshqaruvidagi bosqichlarni to‘g‘ri tartiblang. 1) O‘zbek tiliga davlat tili maqomi berildi. 2) O‘zbekiston SSRda prezidentlik instituti joriy etildi. 3) Mustaqillik deklaratsiyasi qabul qilindi. 4) Mustaqil O‘zbekistonning Konstitutsiyasi qabul qilindi.",
+      "options": [
+        "1 → 3 → 2 → 4",
+        "1 → 2 → 4 → 3",
+        "2 → 1 → 3 → 4",
+        "1 → 2 → 3 → 4"
+      ],
+      "answer": 3,
+      "explanation": "Davlat tili qonuni 1989-yil 21-oktyabrda qabul qilindi. Prezidentlik 1990-yil 24-martda joriy etildi, deklaratsiya o‘sha yil 20-iyunda qabul qilindi. Mustaqil davlat Konstitutsiyasi 1992-yil 8-dekabrda qabul qilindi.",
+      "source": "10-sinf O‘zbekiston tarixi (2022), 32-mavzu va 11-sinf O‘zbekiston tarixi (2025), 1-mavzu."
+    },
+    {
+      "prompt": "Uch turli dekolonizatsiya tajribasini ajrating. I) 1957-yilda Oltin Qirg‘oq mustaqillikka erishdi. II) 1962-yilda uzoq davom etgan urushdan so‘ng Fransiyadan mustaqillikka erishildi. III) 1975-yilda Portugaliyaning mustamlaka hukmronligi tugadi. Moslikni toping.",
+      "options": [
+        "I – Gana, II – Jazoir, III – Angola",
+        "I – Gana, II – Jazoir, III – Keniya",
+        "I – Gvineya, II – Jazoir, III – Angola",
+        "I – Gana, II – Tunis, III – Angola"
+      ],
+      "answer": 0,
+      "explanation": "Oltin Qirg‘oq mustaqillikdan keyin Gana nomini oldi. Jazoir 1962-yilda mustaqil bo‘ldi. Angola Portugaliyadan 1975-yilda mustaqillikka erishgan davlatlar qatoriga kiradi. Gvineya esa Fransiyaning boshqa sobiq mustamlakasi edi.",
+      "source": "10-sinf Jahon tarixi (2022), 21, 24 va 30-mavzular."
+    },
+    {
+      "prompt": "Ikki ta’lim an’anasining qaysi tavsifi to‘g‘ri? I) Qo‘qon xonligidagi madrasa va adabiy muhit. II) Turkistondagi yangi usul jadid maktabi.",
+      "options": [
+        "I – mustamlaka ma’murlari kursi, II – faqat xon saroyidagi bolalarni o‘qitish",
+        "I – faqat kasb korxonalari, II – madrasa o‘quvini o‘zgarishsiz davom ettirish",
+        "I – an’anaviy diniy ta’lim va adabiy muhit, II – tovush usuli va dunyoviy fanlar",
+        "I – tovush usuli va dunyoviy fanlar, II – eski usuldagi diniy ta’lim bilan cheklanish"
+      ],
+      "answer": 2,
+      "explanation": "Qo‘qon madrasalari an’anaviy ta’lim bilan bog‘liq, shaharda adabiy muhit ham shakllangan. Jadidlar tovush usulida savod o‘rgatgan va tarix, geografiya, hisob kabi dunyoviy fanlarga o‘rin bergan.",
+      "source": "9-sinf O‘zbekiston tarixi (2024), 31–32-mavzular va 10-sinf O‘zbekiston tarixi (2022), 11–12-mavzular."
+    },
+    {
+      "prompt": "Yevropa me’morchiligiga oid ikki tavsif berilgan. I) Qalin devorlar va kichik derazali, og‘ir tosh qoplamani ko‘taruvchi uslub. II) Baland cho‘qqili ravoqlar va keng vitrajlarga imkon bergan konstruksiya. Uslublarni aniqlang.",
+      "options": [
+        "I – Vizantiya uslubi, II – gotika",
+        "I – gotika, II – roman uslubi",
+        "I – roman uslubi, II – gotika",
+        "I – roman uslubi, II – barokko"
+      ],
+      "answer": 2,
+      "explanation": "Roman uslubida og‘ir qoplama qalin devorlarni talab qilgan. Gotikada ravoqlar va tashqi tayanchlar devorda kengroq vitrajlar ochish imkonini bergan. Gotik vitraj belgisini keyingi barokko bilan almashtirish xato.",
+      "source": "8-sinf Jahon tarixi (2024), 23-mavzu."
+    },
+    {
+      "prompt": "Uch temuriy madaniyat markazi yoki faoliyatini moslang. I) Samarqand rasadxonasi. II) Hirotda «Xamsa» yaratgan shoir. III) Hirotda miniatyura maktabini yuksaltirgan musavvir.",
+      "options": [
+        "I – Mirzo Ulug‘bek, II – Kamoliddin Behzod, III – Alisher Navoiy",
+        "I – Shohrux Mirzo, II – Alisher Navoiy, III – Kamoliddin Behzod",
+        "I – Sulton Husayn Boyqaro, II – Alisher Navoiy, III – Xondamir",
+        "I – Mirzo Ulug‘bek, II – Alisher Navoiy, III – Kamoliddin Behzod"
+      ],
+      "answer": 3,
+      "explanation": "Ulug‘bek Samarqanddagi astronomiya maktabi va rasadxona bilan bog‘liq. Navoiy Hirotda «Xamsa»ni yaratgan, Behzod miniatyura san’atini yuksaltirgan. Boyqaro Hirotda homiylik qilgan, Samarqand rasadxonasi uning loyihasi bo‘lmagan.",
+      "source": "8-sinf O‘zbekiston tarixi (2023), 19–20 va 24–26-mavzular."
+    },
+    {
+      "prompt": "1947-yilgi bo‘linishdan keyingi Janubiy Osiyo tarixiga oid juftliklarni tekshiring. I) Toshkent muzokaralari – Hindiston va Pokiston. II) Sharqiy Pokistonning ajralishi – Bangladesh. III) Yashil inqilob – Hindistonda oziq-ovqat hosildorligini oshirish. Qaysi hukm to‘g‘ri?",
+      "options": [
+        "I, II va III to‘g‘ri",
+        "II va III to‘g‘ri, I xato",
+        "I va II to‘g‘ri, III xato",
+        "I va III to‘g‘ri, II xato"
+      ],
+      "answer": 0,
+      "explanation": "1966-yilgi Toshkent deklaratsiyasi Hindiston va Pokiston o‘rtasida imzolangan. Bangladesh 1971-yilda Sharqiy Pokistondan ajralgan. Yashil inqilob Hindistonda g‘alla va sholi hosildorligini oshirishga qaratilgan agrar o‘zgarishlar bilan bog‘liq.",
+      "source": "10-sinf Jahon tarixi (2022), 26-mavzu."
+    },
+    {
+      "prompt": "Ikki tarixiy dalilni manba turiga qarab ajrating. I) Klavixoning Samarqandga safari haqida yozgan qaydlari. II) Samarqanddagi Mirzo Ulug‘bek rasadxonasi qoldiqlari. To‘g‘ri javobni belgilang.",
+      "options": [
+        "I – yozma sayohat manbasi, II – moddiy me’moriy yodgorlik",
+        "I – rasmiy soliq daftari, II – moddiy me’moriy yodgorlik",
+        "I – yozma sayohat manbasi, II – tarjima qilingan astronomik jadval",
+        "I – moddiy me’moriy yodgorlik, II – yozma sayohat manbasi"
+      ],
+      "answer": 0,
+      "explanation": "Elchi Klavixoning qaydlari o‘z ko‘zi bilan ko‘rganlarini bayon qiluvchi yozma manbadir. Qazib ochilgan bino qoldiqlari moddiy dalil beradi. Ulug‘bekning astronomik jadvallari ham mavjud, lekin bu savolda jadvallar o‘rniga rasadxona qoldiqlari ko‘rsatilgan.",
+      "source": "8-sinf O‘zbekiston tarixi (2023), 13 va 19-mavzular hamda 10-sinf O‘zbekiston tarixi (2022), 13-mavzu."
+    },
+    {
+      "prompt": "Mo‘g‘ul imperiyasidan keyingi Osiyo tarixiga oid uch belgini moslang. I) 1256-yilda Eronda Elxoniylar hukmronligiga asos soldi. II) 1279-yilda Xitoyning Yuan sulolasi ostida birlashishini yakunladi. III) 1368-yilda Yuan o‘rnini egallagan sulolaga asos soldi.",
+      "options": [
+        "I – Chju Yuan Chjan, II – Xubilay, III – Huloku",
+        "I – Huloku, II – Xubilay, III – Chju Yuan Chjan",
+        "I – Huloku, II – Chju Yuan Chjan, III – Xubilay",
+        "I – Xubilay, II – Huloku, III – Chju Yuan Chjan"
+      ],
+      "answer": 1,
+      "explanation": "Huloku Eronda Elxoniylar davlatini barpo etgan. Xubilay davrida Xitoy Yuan hukmronligi ostida birlashgan. Chju Yuan Chjan esa 1368-yilda Min sulolasiga asos solgan. Yuan davlatining yakuniy birlashuvi Min sulolasining tashkil topishidan oldin bo‘lgan.",
+      "source": "8-sinf Jahon tarixi (2024), 12 va 15-mavzular."
+    },
+    {
+      "prompt": "Mustaqil O‘zbekiston iqtisodiy siyosati uchun I – o‘z pul muomalasini shakllantirish, II – so‘m amal qilgan davrda xorijiy valyutaga kirishni erkinlashtirish, III – yangi sanoatni jahon bozoriga bog‘lash deb oling. Qaysi qator uchalasiga to‘g‘ri misol keltiradi?",
+      "options": [
+        "I – erkin iqtisodiy zonalar, II – so‘m-kupondan so‘mga o‘tish, III – bank konvertatsiyasi",
+        "I – so‘m-kupondan so‘mga o‘tish, II – erkin iqtisodiy zonalar, III – bank konvertatsiyasi",
+        "I – so‘m-kupondan so‘mga o‘tish, II – bank konvertatsiyasi, III – erkin iqtisodiy zonalar",
+        "I – bank konvertatsiyasi, II – so‘m-kupondan so‘mga o‘tish, III – erkin iqtisodiy zonalar"
+      ],
+      "answer": 2,
+      "explanation": "1993–1994-yillarda vaqtinchalik so‘m-kupondan doimiy milliy valyutaga o‘tildi. 2017-yildagi liberallashtirish banklarda valyuta ayirboshlash imkonini kengaytirdi. Erkin iqtisodiy zonalar investitsiya va ishlab chiqarishga qaratilgan hududiy vositadir.",
+      "source": "11-sinf O‘zbekiston tarixi (2025), 6–7-mavzular."
+    },
+    {
+      "prompt": "Lotin Amerikasidagi voqea, mamlakat va oqibat juftliklarini baholang. 1) Kuba, 1959-yil – Batista hokimiyati tugadi. 2) Chili, 1973-yil – Alyende hukumatini harbiy to‘ntarish ag‘dardi. 3) Nikaragua, 1979-yil – Somosa rejimi saqlanib qoldi. 4) Kuba, 1962-yil – raketa inqirozi yuz berdi. Qaysi fikrlar to‘g‘ri?",
+      "options": [
+        "2, 3 va 4",
+        "1, 2 va 3",
+        "1, 3 va 4",
+        "1, 2 va 4"
+      ],
+      "answer": 3,
+      "explanation": "1959-yilgi inqilobdan keyin Batistaning hukmronligi tugadi. 1973-yilda Chilida Alyende hukumati ag‘darildi, 1962-yilda Kuba atrofida raketa inqirozi bo‘ldi. Nikaraguada 1979-yilgi inqilob Somosa rejimini saqlab qolmagan, uni tugatgan.",
+      "source": "10-sinf Jahon tarixi (2022), 17 va 29-mavzular."
+    }
+  ],
+  "matching": {
+    "options": [
+      "1932-yil",
+      "1943-yil",
+      "1945-yil",
+      "1949-yil",
+      "1957-yil",
+      "1977-yil"
+    ],
+    "items": [
+      {
+        "prompt": "O‘zbekistonda ilmiy komitet faoliyati negizida respublika Fanlar akademiyasi tashkil etildi.",
+        "answer": 1,
+        "explanation": "1932-yil komitet tuzilgan sana. Respublika Fanlar akademiyasi 1943-yil 4-noyabrda tashkil etilib, uning birinchi prezidenti Toshmuhammad Qori-Niyoziy bo‘ldi.",
+        "source": "10-sinf O‘zbekiston tarixi (2022), 23 va 28-mavzular."
+      },
+      {
+        "prompt": "G‘arbiy okkupatsiya zonalari va sovet zonasi negizida ikki Germaniya davlati tuzildi.",
+        "answer": 3,
+        "explanation": "Germaniya Federativ Respublikasi 1949-yil mayda, Germaniya Demokratik Respublikasi o‘sha yil oktyabrda tashkil topdi. 1945-yil esa okkupatsiya boshlangan davr edi.",
+        "source": "10-sinf Jahon tarixi (2022), 19-mavzu."
+      },
+      {
+        "prompt": "Toshkent metropolitenining birinchi navbati yo‘lovchilar uchun ishga tushirildi.",
+        "answer": 5,
+        "explanation": "Metropolitenning to‘qqiz bekatdan iborat birinchi yo‘nalishi 1977-yil noyabrda ochildi. 1966-yildagi zilziladan keyingi qayta qurish boshqa voqea bo‘lgan.",
+        "source": "10-sinf O‘zbekiston tarixi (2022), 29-mavzu."
+      }
+    ]
+  },
+  "written": [
+    {
+      "prompt": "Amir Temurning Yevropadagi ikki qirollik bilan diplomatik yozishmalari Anqara voqealaridan keyin faollashdi.",
+      "parts": [
+        {
+          "prompt": "Temur savdogarlarning o‘zaro qatnoviga alohida ahamiyat bergan maktubini Fransiyaning qaysi qiroliga yozgan?",
+          "answers": [
+            "Karl VI",
+            "Karl 6",
+            "Karl Oltinchi",
+            "Sharl VI",
+            "Sharl 6"
+          ],
+          "explanation": "Fransiya qiroli Karl VI Amir Temur bilan yozishmalar olib borgan. Savdogarlarning ikki tomonlama erkin qatnovi shu diplomatik aloqaning muhim mavzusi edi."
+        },
+        {
+          "prompt": "Angliyadagi maktub yo‘llangan qirolning ism va tartib raqamini yozing.",
+          "answers": [
+            "Genrix IV",
+            "Genrix 4",
+            "Genrix To‘rtinchi",
+            "Genri IV",
+            "Henry IV"
+          ],
+          "explanation": "Amir Temurning Angliya bilan aloqalari Genrix IV hukmronligi davriga to‘g‘ri kelgan. Karl VI Fransiya tomonidagi hukmdor edi."
+        }
+      ],
+      "source": "8-sinf O‘zbekiston tarixi (2023), 13-mavzu."
+    },
+    {
+      "prompt": "G‘arbiy Afrikada oltin va tuz savdosi turli davlatlarning boyishiga sabab bo‘lgan. Keltirilgan belgilar bo‘yicha ikki hukmdorni aniqlang.",
+      "parts": [
+        {
+          "prompt": "XIV asrda Malining yuksalishi va Makkaga mashhur haj safari bilan bog‘langan hukmdor kim?",
+          "answers": [
+            "Mansa Muso",
+            "Mansa Musa",
+            "Muso I",
+            "Musa I"
+          ],
+          "explanation": "Mansa Muso davrida Mali qudrati yuksaldi. Uning Makkaga safari Mali boyligi va xalqaro aloqalarini keng tanitgan."
+        },
+        {
+          "prompt": "XV asrda Songai davlatini kuchaytirib, Timbuktuni egallagan hukmdor kim?",
+          "answers": [
+            "Sunni Ali",
+            "Sonni Ali",
+            "Sunni Ali Ber",
+            "Sonni Ali Ber",
+            "Ali Ber"
+          ],
+          "explanation": "Sunni Ali XV asrda Songai davlatini kuchaytirgan va Timbuktuni egallagan. Mansa Muso va Sunni Ali turli davlat va davr vakillari."
+        }
+      ],
+      "source": "8-sinf Jahon tarixi (2024), 17-mavzu."
+    },
+    {
+      "prompt": "XIX asrning ikkinchi yarmida Buxoro amirligi siyosiy qaram holatda bo‘lsa-da, temiryo‘l va doimiy diplomatik vakillik rivojlandi.",
+      "parts": [
+        {
+          "prompt": "Yangi Buxoro nomi bilan shakllangan temiryo‘l manzilining hozirgi nomini yozing.",
+          "answers": [
+            "Kogon",
+            "Kagan"
+          ],
+          "explanation": "Yangi Buxoro temiryo‘l stansiyasi atrofida vujudga kelgan. Manzil hozir Kogon nomi bilan ataladi."
+        },
+        {
+          "prompt": "Rossiya imperiyasining amirlik bilan munosabat uchun tuzgan doimiy idorasi nima deb atalgan?",
+          "answers": [
+            "Rossiya siyosiy agentligi",
+            "Siyosiy agentlik",
+            "Rossiya imperiyasining siyosiy agentligi",
+            "Rossiya imperiyasi siyosiy agentligi"
+          ],
+          "explanation": "Siyosiy agentlik Rossiya imperiyasining Buxorodagi rasmiy vakilligi edi. Agentlikning mavjudligi amirlikdagi Rossiya ta’sirini kuchaytirgan."
+        }
+      ],
+      "source": "10-sinf O‘zbekiston tarixi (2022), 8-mavzu."
+    },
+    {
+      "prompt": "Qadimgi Rimda imperatorlik boshqaruvi va yangi poytaxt bilan bog‘liq ikki burilishni aniqlang.",
+      "parts": [
+        {
+          "prompt": "Miloddan avvalgi 27-yilda «Avgust» faxriy unvonini olgan hukmdorning nomini yozing.",
+          "answers": [
+            "Oktavian",
+            "Oktavian Avgust",
+            "Avgust",
+            "Oktaviyan Avgust",
+            "Gaius Oktavian"
+          ],
+          "explanation": "Senat Oktavianga miloddan avvalgi 27-yilda «Avgust» unvonini bergan. Uning hukmronligi Rim imperiyasining boshlanishi hisoblanadi."
+        },
+        {
+          "prompt": "330-yilda Konstantinopol poytaxtga aylanishidan oldin shahar qanday atalgan?",
+          "answers": [
+            "Vizantiy",
+            "Vizantion",
+            "Bizantiy",
+            "Bizantion"
+          ],
+          "explanation": "Konstantin I Vizantiy shahri o‘rnida yangi poytaxt barpo etdi. Vizantiy shahar nomi, Vizantiya esa keyingi tarixiy davlat nomi sifatida ishlatiladi."
+        }
+      ],
+      "source": "6-sinf Qadimgi dunyo tarixi, Rim imperiyasi va imperiyaning inqirozi mavzulari."
+    },
+    {
+      "prompt": "O‘rta asrlardagi ilm-fan yuksalishida bir olim amaliy hisobni tizimlashtirdi, ikkinchisi astronomiya bilimlarini umumlashtirdi.",
+      "parts": [
+        {
+          "prompt": "«Al-jabr val-muqobala»da tenglamalarni yechish usullarini bayon qilgan olim kim?",
+          "answers": [
+            "Muhammad al-Xorazmiy",
+            "Muhammad ibn Muso al-Xorazmiy",
+            "Al-Xorazmiy",
+            "Xorazmiy",
+            "Muso al-Xorazmiy"
+          ],
+          "explanation": "Muhammad ibn Muso al-Xorazmiy algebraik tenglamalarni yechish usullarini alohida kitobda tizimlashtirdi. «Algebra» atamasi asarning «al-jabr» so‘zi bilan bog‘liq."
+        },
+        {
+          "prompt": "Misrda Nil suvini o‘lchash inshooti bilan bog‘liq astronomni yozing.",
+          "answers": [
+            "Ahmad Farg‘oniy",
+            "Al-Farg‘oniy",
+            "Ahmad al-Farg‘oniy",
+            "Farg‘oniy",
+            "Ahmad ibn Muhammad al-Farg‘oniy",
+            "Ahmad ibn Muhammad Farg‘oniy"
+          ],
+          "explanation": "Ahmad al-Farg‘oniy Misrda Nil suvi sathini o‘lchash inshooti bilan bog‘liq. Ushbu faoliyat astronomiya va muhandislik bilimlarining amaliy qo‘llanishiga misol bo‘ladi."
+        }
+      ],
+      "source": "7-sinf O‘zbekiston tarixi (2022), 47–50-mavzular."
+    },
+    {
+      "prompt": "Yevropa integratsiyasi avval sanoatning ayrim tarmoqlariga, keyin keng iqtisodiy hamkorlikka tatbiq etildi.",
+      "parts": [
+        {
+          "prompt": "1951-yilda tuzilgan tarmoq birlashmasini yozing.",
+          "answers": [
+            "Yevropa ko‘mir va po‘lat birlashmasi",
+            "Yevropa ko‘mir va po‘lat hamjamiyati",
+            "Yevropa ko‘mir-po‘lat birlashmasi",
+            "YKPB"
+          ],
+          "explanation": "1951-yilgi kelishuv Yevropa ko‘mir va po‘lat birlashmasiga asos soldi. Unda ko‘mir va po‘latga oid hamkorlikdan boshlandi."
+        },
+        {
+          "prompt": "Yevropa iqtisodiy hamjamiyati tuzilgan 1957-yilgi shartnoma qaysi shahar nomi bilan ataladi?",
+          "answers": [
+            "Rim",
+            "Rim shartnomasi",
+            "Rim shartnomalari",
+            "Rim shahri",
+            "Roma"
+          ],
+          "explanation": "1957-yilgi Rim shartnomalari Yevropa iqtisodiy hamjamiyatiga asos soldi. Bu oldingi tarmoq hamkorligini umumiy bozor yo‘nalishida kengaytirdi."
+        }
+      ],
+      "source": "10-sinf Jahon tarixi (2022), 20-mavzu."
+    },
+    {
+      "prompt": "1885-yilda Sharqiy Buxorodagi dehqonlar eski yillarning solig‘i ham undirilishiga qarshi bosh ko‘tardi.",
+      "parts": [
+        {
+          "prompt": "Qo‘zg‘olonga boshchilik qilgan dehqonni yozing.",
+          "answers": [
+            "Vose",
+            "Vose’",
+            "Vosey"
+          ],
+          "explanation": "Qo‘zg‘olonga Vose boshchilik qilgan. Norozilikka hosil yaxshilangan yili oldingi yillar uchun ham soliq talab qilinishi turtki bergan."
+        },
+        {
+          "prompt": "Qo‘zg‘olon boshlangan hudud nomini yozing.",
+          "answers": [
+            "Baljuvon",
+            "Baljuvan",
+            "Baljuvon bekligi"
+          ],
+          "explanation": "Baljuvon bekligi Sharqiy Buxoroda joylashgan. Baljuvon va keyingi mustamlaka Turkistoni noroziliklari boshqa hudud va boshqaruv doirasida yuz bergan."
+        }
+      ],
+      "source": "10-sinf O‘zbekiston tarixi (2022), 8-mavzu."
+    },
+    {
+      "prompt": "Urushdan keyingi G‘arbiy Germaniyaning siyosiy boshqaruvi va iqtisodiy modelini ikki arbob orqali aniqlang.",
+      "parts": [
+        {
+          "prompt": "1949-yilda Germaniya Federativ Respublikasi tuzilgach uning birinchi kansleri kim bo‘ldi?",
+          "answers": [
+            "Konrad Adenauer",
+            "Adenauer",
+            "K. Adenauer"
+          ],
+          "explanation": "Konrad Adenauer GFRning birinchi federal kansleri bo‘lgan. G‘arbiy Germaniyaning yangi siyosiy institutlari uning hukumatida shakllangan."
+        },
+        {
+          "prompt": "Adenauer hukumati davrida iqtisodiyot vaziri bo‘lib, ijtimoiy bozor xo‘jaligi bilan bog‘langan arbob kim?",
+          "answers": [
+            "Lyudvig Erxard",
+            "Ludvig Erxard",
+            "Lyudvig Erhard",
+            "Ludwig Erhard",
+            "Erxard",
+            "Erhard"
+          ],
+          "explanation": "Lyudvig Erxard bozor mexanizmlari va ijtimoiy himoyani uyg‘unlashtirishga qaratilgan iqtisodiy siyosat bilan tanilgan. U keyinchalik kansler ham bo‘lgan."
+        }
+      ],
+      "source": "10-sinf Jahon tarixi (2022), 19-mavzu."
+    },
+    {
+      "prompt": "Mustaqil O‘zbekistonning davlat ramzlari alohida qonunlar bilan tasdiqlangan.",
+      "parts": [
+        {
+          "prompt": "1992-yil 2-iyulda qaysi davlat ramzi tasdiqlangan?",
+          "answers": [
+            "Davlat gerbi",
+            "Gerb",
+            "O‘zbekiston davlat gerbi",
+            "O‘zbekiston Respublikasining davlat gerbi",
+            "O‘zbekiston Respublikasi davlat gerbi"
+          ],
+          "explanation": "Davlat gerbi 1992-yil 2-iyulda qabul qilingan. Bayroq bundan oldin, 1991-yil 18-noyabrda tasdiqlangan."
+        },
+        {
+          "prompt": "O‘zbekiston davlat madhiyasining musiqasini yozgan kompozitorni yozing.",
+          "answers": [
+            "Mutal Burhonov",
+            "Mutavakkil Burhonov",
+            "Burhonov",
+            "Mutal Burxanov",
+            "M. Burhonov"
+          ],
+          "explanation": "Davlat madhiyasining musiqasini Mutal Burhonov, matnini esa Abdulla Oripov yozgan. Madhiyaning matni va musiqasi ikki muallifga tegishli."
+        }
+      ],
+      "source": "11-sinf O‘zbekiston tarixi (2025), 1-mavzu."
+    },
+    {
+      "prompt": "Fransiya va Buyuk Britaniyada XX asr ikkinchi yarmida davlat boshqaruvi va iqtisodiy siyosat bir necha marta o‘zgardi.",
+      "parts": [
+        {
+          "prompt": "1958-yilda Fransiya siyosatiga qaytib, Beshinchi respublika tuzilishida hal qiluvchi rol o‘ynagan arbob kim?",
+          "answers": [
+            "Sharl de Goll",
+            "Sharl De Goll",
+            "De Goll",
+            "Degoll",
+            "Charles de Gaulle"
+          ],
+          "explanation": "Sharl de Goll siyosatga qaytganidan keyin yangi Konstitutsiya qabul qilindi. Beshinchi respublikada prezident vakolatlari kuchaydi."
+        },
+        {
+          "prompt": "1979-yilda hokimiyatga kelib, Britaniyada xususiylashtirish va davlatning iqtisoddagi ishtirokini kamaytirish bilan tanilgan bosh vazir kim?",
+          "answers": [
+            "Margaret Tetcher",
+            "Margaret Tatcher",
+            "Margaret Thatcher",
+            "Tetcher",
+            "Thatcher"
+          ],
+          "explanation": "Margaret Tetcher boshchiligidagi konservatorlar hukumati xususiylashtirishni kengaytirdi. Bu siyosat darslikda tetcherizm atamasi bilan izohlangan."
+        }
+      ],
+      "source": "10-sinf Jahon tarixi (2022), 18-mavzu."
+    }
+  ]
 }];
