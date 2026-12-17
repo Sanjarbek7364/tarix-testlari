@@ -1068,11 +1068,28 @@ function certificateCard(origin){
     <div class="card-left">
       <div class="grade-badge">${ICO.navTopics}</div>
       <div class="card-body"><div class="card-title">Milliy sertifikat testlari</div>
-        <div class="card-meta"><span>${CERTIFICATE_VARIANTS.length} ta mashq varianti</span></div>
+        <div class="card-meta"><span>${CERTIFICATE_VARIANTS.filter(variant=>certificateTaskCount(variant)===45).length} ta to‘liq variant</span></div>
       </div>
     </div>
     <span class="card-action">${ICO.chevron}</span>
   </button>`;
+}
+
+const CERTIFICATE_MINUTES=90;
+
+function certificateTaskCount(variant){
+  return variant.closed.length+variant.matching.items.length+variant.written.length;
+}
+
+function certificateMistakeKey(id){
+  return `tarix-sertifikat-xato-${S.user?.id||normEmail(S.user?.email)}-${id}`;
+}
+
+function certificateMistakes(id){
+  try{
+    const keys=JSON.parse(localStorage.getItem(certificateMistakeKey(id)));
+    return Array.isArray(keys)?keys:[];
+  }catch{return []}
 }
 
 function certificateSection(origin="topics"){
@@ -1080,8 +1097,9 @@ function certificateSection(origin="topics"){
   clearTimers();closeModal();setNav(origin);
   const list=CERTIFICATE_VARIANTS.map(variant=>{
     const best=S.results[`sertifikat-${variant.id}`];
-    const count=variant.closed.length+variant.matching.items.length+variant.written.length;
-    return `<button type="button" class="card" onclick="startCertificate(${variant.id},'${origin}')">
+    const count=certificateTaskCount(variant);
+    const wrong=certificateMistakes(variant.id).length;
+    return `<div class="cert-variant"><button type="button" class="card" onclick="startCertificate(${variant.id},'${origin}')">
       <div class="card-left">
         <div class="grade-badge">${ICO.spark}</div>
         <div class="card-body"><div class="card-title">${esc(variant.title)}</div>
@@ -1089,7 +1107,11 @@ function certificateSection(origin="topics"){
         </div>
       </div>
       <span class="card-action">${ICO.chevron}</span>
-    </button>`;
+    </button>
+    <div class="cert-actions">
+      ${count===45?`<button type="button" class="btn btn-secondary" onclick="startCertificate(${variant.id},'${origin}','exam')">Vaqtli imtihon · ${CERTIFICATE_MINUTES} daqiqa</button>`:""}
+      ${wrong?`<button type="button" class="btn btn-secondary" onclick="startCertificate(${variant.id},'${origin}','retry')">Xatolarni qayta ishlash (${wrong})</button>`:""}
+    </div></div>`;
   }).join("");
   app.innerHTML=bar(origin==="home"?"home()":"allTopics()")+
     `<h2>Milliy sertifikat testlari</h2>
@@ -1098,49 +1120,70 @@ function certificateSection(origin="topics"){
   window.scrollTo(0,0);
 }
 
-function startCertificate(id,origin="topics"){
+function startCertificate(id,origin="topics",mode="practice"){
   const variant=CERTIFICATE_VARIANTS.find(item=>item.id===id);
   if(!variant||!S.user)return;
   clearTimers();closeModal();setNav("");
   const {closed,matching,written}=variant;
-  const closedTasks=closed.map((item,i)=>`<fieldset class="cert-task">
+  const retry=mode==="retry"?new Set(certificateMistakes(id)):null;
+  if(retry&&!retry.size){certificateSection(origin);return}
+  const include=key=>!retry||retry.has(key);
+  const closedTasks=closed.map((item,i)=>include(`closed-${i}`)?`<fieldset class="cert-task">
     <legend>${i+1}. ${esc(item.prompt)}</legend>
     ${shuffleArr(item.options.map((_,index)=>index)).map((index,letter)=>`<label class="cert-choice">
       <input type="radio" name="closed-${i}" value="${index}"><span>${LETTERS[letter]}. ${esc(item.options[index])}</span>
     </label>`).join("")}
-  </fieldset>`).join("");
+  </fieldset>`:"").join("");
   const matchOrder=shuffleArr(matching.options.map((_,index)=>index));
   const matchList=matchOrder.map(index=>`<li>${esc(matching.options[index])}</li>`).join("");
-  const matchTasks=matching.items.map((item,i)=>`<label class="cert-field">
+  const matchTasks=matching.items.map((item,i)=>include(`matching-${i}`)?`<label class="cert-field">
     <span>${closed.length+i+1}. ${esc(item.prompt)}</span>
     <select name="matching-${i}">
       <option value="">Javobni tanlang</option>
       ${matchOrder.map((index,letter)=>`<option value="${index}">${LETTERS[letter]}. ${esc(matching.options[index])}</option>`).join("")}
     </select>
-  </label>`).join("");
+  </label>`:"").join("");
   const writtenStart=closed.length+matching.items.length;
-  const writtenTasks=written.map((item,i)=>`<fieldset class="cert-task">
-    <legend>${writtenStart+i+1}. ${esc(item.prompt)}</legend>
-    ${item.parts.map((part,j)=>`<label class="cert-field">
+  const writtenTasks=written.map((item,i)=>{
+    const fields=item.parts.map((part,j)=>include(`written-${i}-${j}`)?`<label class="cert-field">
       <span>${LETTERS[j].toLowerCase()}) ${esc(part.prompt)}</span>
       <input type="text" name="written-${i}-${j}" autocomplete="off" maxlength="160">
-    </label>`).join("")}
-  </fieldset>`).join("");
+    </label>`:"").join("");
+    return fields?`<fieldset class="cert-task">
+      <legend>${writtenStart+i+1}. ${esc(item.prompt)}</legend>${fields}
+    </fieldset>`:"";
+  }).join("");
+  const deadline=mode==="exam"?Date.now()+CERTIFICATE_MINUTES*60000:0;
   app.innerHTML=bar(`leaveCertificate('${origin}')`)+
     `<h2>${esc(variant.title)}</h2>
+    ${deadline?`<div class="cert-clock"><span>Qolgan vaqt</span><span class="timer" id="certificate-time">${fmt(CERTIFICATE_MINUTES*60)}</span></div>`:""}
+    ${retry?`<p class="section-sub">Xato javoblar · ${retry.size} ta javob bandi</p>`:""}
     <form id="certificate-form">
-      <h3>Yopiq savollar</h3>${closedTasks}
-      <h3>Moslashtirish</h3>
-      <div class="q-card"><ol class="cert-match" type="A">${matchList}</ol>${matchTasks}</div>
-      <h3>Yozma topshiriqlar</h3>${writtenTasks}
+      ${closedTasks?`<h3>Yopiq savollar</h3>${closedTasks}`:""}
+      ${matchTasks?`<h3>Moslashtirish</h3>
+      <div class="q-card"><ol class="cert-match" type="A">${matchList}</ol>${matchTasks}</div>`:""}
+      ${writtenTasks?`<h3>Yozma topshiriqlar</h3>${writtenTasks}`:""}
       <button type="submit" class="btn btn-primary">Testni topshirish</button>
     </form>`;
   window.scrollTo(0,0);
   const form=document.getElementById("certificate-form");
-  form.addEventListener("submit",event=>{
-    event.preventDefault();
-    finishCertificate(variant,new FormData(form),origin);
-  });
+  let submitted=false;
+  const submit=()=>{
+    if(submitted||!form.isConnected)return;
+    submitted=true;
+    clearTimers();closeModal();
+    finishCertificate(variant,new FormData(form),origin,retry,Boolean(deadline&&Date.now()>=deadline));
+  };
+  form.addEventListener("submit",event=>{event.preventDefault();submit()});
+  if(deadline){
+    const clock=document.getElementById("certificate-time");
+    timerId=setInterval(()=>{
+      const remaining=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+      clock.textContent=fmt(remaining);
+      clock.classList.toggle("low",remaining<=60);
+      if(!remaining)submit();
+    },250);
+  }
 }
 
 function leaveCertificate(origin){
@@ -1158,39 +1201,56 @@ function normalizeCertificateAnswer(value){
     .replace(/[^\p{L}\p{N}]+/gu," ").trim();
 }
 
-function finishCertificate(variant,values,origin){
+function finishCertificate(variant,values,origin,retry,expired){
   const {closed,matching,written}=variant;
   const entries=[];
   const addChoice=(item,options,number,key)=>{
+    if(retry&&!retry.has(key))return;
     const value=values.get(key);
-    entries.push({number,...item,response:value?options[Number(value)]:"",
+    entries.push({number,key,...item,response:value?options[Number(value)]:"",
       correct:options[item.answer],ok:value===String(item.answer)});
   };
   closed.forEach((item,i)=>addChoice(item,item.options,i+1,`closed-${i}`));
   matching.items.forEach((item,i)=>addChoice(item, matching.options,closed.length+i+1,`matching-${i}`));
   const writtenStart=closed.length+matching.items.length;
   written.forEach((item,i)=>item.parts.forEach((part,j)=>{
-    const response=String(values.get(`written-${i}-${j}`)||"").trim();
+    const key=`written-${i}-${j}`;
+    if(retry&&!retry.has(key))return;
+    const response=String(values.get(key)||"").trim();
     const normalized=normalizeCertificateAnswer(response);
-    entries.push({...part,number:`${writtenStart+i+1}${LETTERS[j].toLowerCase()}`,
+    entries.push({...part,key,number:`${writtenStart+i+1}${LETTERS[j].toLowerCase()}`,
       source:item.source,response,correct:part.answers[0],
       ok:normalized!==""&&part.answers.some(answer=>normalizeCertificateAnswer(answer)===normalized)});
   }));
   const right=entries.filter(item=>item.ok).length;
   const key=`sertifikat-${variant.id}`;
-  if(!S.results[key]||right>parseInt(S.results[key],10))S.results[key]=`${right}/${entries.length}`;
-  S.stats.tests=(S.stats.tests||0)+1;
-  S.stats.right=(S.stats.right||0)+right;
-  S.stats.answered=(S.stats.answered||0)+entries.filter(item=>item.response).length;
-  save();setNav(origin);
+  const pending=new Set(certificateMistakes(variant.id));
+  for(const item of entries){
+    if(item.ok)pending.delete(item.key);
+    else if(item.response)pending.add(item.key);
+  }
+  const wrong=[...pending];
+  try{localStorage.setItem(certificateMistakeKey(variant.id),JSON.stringify(wrong))}catch{}
+  if(!retry){
+    if(!S.results[key]||right>parseInt(S.results[key],10))S.results[key]=`${right}/${entries.length}`;
+    S.stats.tests=(S.stats.tests||0)+1;
+    S.stats.right=(S.stats.right||0)+right;
+    S.stats.answered=(S.stats.answered||0)+entries.filter(item=>item.response).length;
+    save();
+  }
+  setNav(origin);
   app.innerHTML=bar(`certificateSection('${origin}')`)+
     `<h2>Javoblar va tahlil</h2>
     <p class="section-sub"><strong>${right} / ${entries.length} ball</strong> · Har javob bandi 1 ball</p>
+    ${expired?`<p class="section-sub" role="status">Vaqt tugadi. Javoblar avtomatik topshirildi.</p>`:""}
+    ${wrong.length?`<button type="button" class="btn btn-secondary cert-retry" onclick="startCertificate(${variant.id},'${origin}','retry')">Xatolarni qayta ishlash (${wrong.length})</button>`:""}
     ${entries.map(item=>`<details class="cert-review">
       <summary>${esc(item.number)}. ${esc(item.prompt)} <span>${item.ok?"To‘g‘ri":item.response?"Xato":"Javobsiz"}</span></summary>
       <p>Sizning javobingiz: ${esc(item.response||"Javobsiz")}</p>
       <p><strong>To‘g‘ri javob:</strong> ${esc(item.correct)}</p>
-      <p>${esc(item.explanation)}</p><p class="cert-source">${esc(item.source)}</p>
+      <p>${esc(item.explanation)}</p>
+      ${item.evidence?.map(quote=>`<blockquote class="cert-evidence">«${esc(quote.text)}» <cite>${esc(quote.source)}</cite></blockquote>`).join("")||""}
+      <p class="cert-source">${esc(item.source)}</p>
     </details>`).join("")}
     <button type="button" class="btn btn-primary" onclick="startCertificate(${variant.id},'${origin}')">Qayta ishlash</button>`;
   window.scrollTo(0,0);
