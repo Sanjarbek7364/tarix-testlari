@@ -295,7 +295,7 @@ function setNav(tab){
   nav.className="bnav";
   nav.innerHTML=`<div class="bnav-inner">
     <button type="button" class="bnav-item ${tab==="home"?"active":""}" onclick="home()"><span class="bnav-ico">${ICO.navHome}</span><span>Darsliklar</span></button>
-    <button type="button" class="bnav-item ${tab==="topics"?"active":""}" onclick="allTopics()"><span class="bnav-ico">${ICO.navTopics}</span><span>Kitoblar</span></button>
+    <button type="button" class="bnav-item ${tab==="books"?"active":""}" onclick="personalBooks()"><span class="bnav-ico">${ICO.navTopics}</span><span>Kitoblar</span></button>
     <button type="button" class="bnav-item ${tab==="results"?"active":""}" onclick="resultsOverview()"><span class="bnav-ico">${ICO.navRes}</span><span>Natijalar</span></button>
     <button type="button" class="bnav-item ${tab==="profile"?"active":""}" onclick="profile()"><span class="bnav-ico">${ICO.navProf}</span><span>Sahifam</span></button>
     <button type="button" class="bnav-item ${tab==="wallet"?"active":""}" onclick="wallet()"><span class="bnav-ico">${ICO.navWallet}</span><span>Jamg‘arma</span></button>
@@ -686,7 +686,7 @@ function home(){
     </button>`;
   }).join("");
 
-  app.innerHTML=bar()+adminBanner+`<div class="card-list">${certificateCard("home")}${specialCard}${cards}</div>`+
+  app.innerHTML=bar()+adminBanner+`<div class="card-list">${certificateCard("home")}${specialCard}${cards}<button class="btn btn-secondary" onclick="allTopics()">Barcha mavzu testlari</button></div>`+
     `<div class="upd-box"><button id="upd-h" class="btn upd-btn" onclick="checkUpdate('upd-h','upd-h-msg')">${ICO.refresh}<span>Yangilash (${verLabel()})</span></button><div id="upd-h-msg" class="upd-msg"></div></div>`+
     `<div class="note"><span class="note-ico">${ICO.info}</span><span>6-sinfda Qadimgi dunyo tarixi, 7–11-sinflarda O‘zbekiston tarixi, Jahon tarixi va Aralash quiz mavjud. Faqat 6-sinf bepul; to‘g‘ri javob +${CONFIG.rightTokens}, xato javob -${CONFIG.wrongTokens} token.</span></div>`;
   if(window.TARIX_DESKTOP){
@@ -954,7 +954,7 @@ function scheduleBookRefresh(){
   bookRefreshPending=true;
   queueMicrotask(()=>{bookRefreshPending=false;refreshBooks()});
 }
-function textbookLink(g,subject,compact=false){
+function textbookLink(g,subject){
   if(!Number.isInteger(g)||g<6||g>11||!isGradeOpen(g))return "";
   const slug=g===6?"tarix":subject==="uz"?"ozbekiston-tarixi":"jahon-tarixi";
   const title=g===6?"Qadimgi dunyo tarixi":subject==="uz"?"O‘zbekiston tarixi":"Jahon tarixi";
@@ -965,8 +965,8 @@ function textbookLink(g,subject,compact=false){
   return `<section class="book-box" data-title="${g}-sinf · ${title}" data-book="${g}-${slug}">
     <a class="reader-link" href="${url}" target="${target}" rel="noopener noreferrer"
     aria-label="${g}-sinf ${title} darsligini o‘qish, Darslik365">
-    ${ICO.book}<span><strong>${compact?g+"-sinf · "+title:"Darslikni o‘qish"}</strong>
-    <small>${compact?"Darslikni o‘qish · ":""}Darslik365 · Onlayn</small></span>
+    ${ICO.book}<span><strong>Darslikni o‘qish</strong>
+    <small>Darslik365 · Onlayn</small></span>
     <b aria-hidden="true">↗</b></a>
     <div class="book-tools">
       <button class="book-save" onclick="bookAction(this,'save')">Oflayn saqlash</button>
@@ -1041,7 +1041,7 @@ function gradeMenu(g){
 }
 
 function subjectTopics(g,subj){
-  clearTimers();closeModal();setNav("topics");
+  clearTimers();closeModal();setNav("home");
   const sub=getGradeSubjects(g);
   const items=subj==="uz"?sub.uz:sub.jahon;
   const title=subj==="uz"?"O‘zbekiston tarixi":"Jahon tarixi";
@@ -1195,7 +1195,7 @@ function launchMixed(){
 function topics(g){
   const book=getBook(g);
   if(!book)return;
-  clearTimers();closeModal();setNav("topics");
+  clearTimers();closeModal();setNav("home");
   const backFn=isSpecialId(g)?"specialSection()":isSingleGrade(g)?`gradeMenu(${Number(g)})`:"home()";
   const gArg=/^\d+$/.test(String(g))?Number(g):`'${esc(g)}'`;
   const list=book.topics.map((t,i)=>{
@@ -1223,7 +1223,7 @@ function topics(g){
 }
 
 function allTopics(){
-  clearTimers();closeModal();setNav("topics");
+  clearTimers();closeModal();setNav("home");
   const spCards=specialMap().filter(sp=>sp.topics&&sp.topics.length&&isSpecialOpen(sp.id)).map(sp=>
     sp.topics.map((t,i)=>{
       const r=S.results[sp.id+"-"+i];
@@ -1277,13 +1277,58 @@ function allTopics(){
 
   const blocks=certificateCard("topics")+spCards+grCards;
   const body=blocks?`<div class="card-list">${blocks}</div>`:`<div class="empty-box">Hozircha ochiq mavzular yo‘q. 6-sinf bepul (savollar tez orada), 7–11-sinflar hamda Maxsus bo‘limni token bilan ochishingiz mumkin.<button class="btn btn-primary" onclick="wallet()">Jamg‘armaga o‘tish</button></div>`;
-  const shelf=[6,7,8,9,10,11].filter(isGradeOpen).map(g=>
-    isSingleGrade(g)?textbookLink(g,"ancient",true):textbookLink(g,"uz",true)+textbookLink(g,"jahon",true)
-  ).join("");
+  app.innerHTML=bar("home()")+`<h2>Mavzu testlari</h2>${body}`;
+}
+
+async function personalBooks(){
+  if(!S.user){auth();return}
+  clearTimers();closeModal();setNav("books");
+  const prefix="personal:"+S.user.id+":";
   app.innerHTML=bar("home()")+`<h2>Kitoblar</h2>
-    <p class="section-sub">Birinchi saqlash uchun internet kerak. PDF nashri onlayn kitobdan farq qilishi mumkin.</p>
-    <div class="reader-shelf">${shelf}</div>
-    <h2>Mavzu testlari</h2>${body}`;
+    <p class="section-sub">Shu qurilmadagi shaxsiy kutubxonangiz. Birinchi marta PDF ochish uchun internet kerak.</p>
+    <button class="btn btn-primary" id="add-pdf">+ Kitob qo‘shish</button>
+    <input type="file" hidden accept=".pdf,application/pdf" id="personal-file">
+    <p role="status" id="personal-status" class="section-sub"></p>
+    <div class="reader-shelf" id="personal-list"></div>`;
+  const list=document.getElementById("personal-list"),status=document.getElementById("personal-status");
+  const file=document.getElementById("personal-file"),add=document.getElementById("add-pdf");
+  const failure=()=>{status.textContent="PDF faylini, internetni va qurilmadagi bo‘sh joyni tekshiring."};
+  async function refresh(){
+    const keys=(await readerStore.keys()).filter(k=>typeof k==="string"&&k.startsWith(prefix)).sort().reverse();
+    list.replaceChildren();
+    if(!keys.length)list.innerHTML='<div class="empty-box">Hali kitob qo‘shilmagan.</div>';
+    for(const key of keys){
+      const title=key.slice(prefix.length).split(":").slice(1).join(":");
+      const row=document.createElement("div");
+      row.className="personal-row";
+      row.innerHTML=`<button class="reader-link" type="button">${ICO.book}<span><strong>${esc(title)}</strong><small>Oflayn o‘qish</small></span></button>
+        <button class="personal-delete" type="button">O‘chirish</button>`;
+      row.firstElementChild.onclick=async()=>{
+        try{
+          const doc=await readerStore.openPDF(await readerStore.entry(key));
+          if(row.isConnected)showBook(doc,key,title);else doc.destroy();
+        }catch{failure()}
+      };
+      row.lastElementChild.onclick=async()=>{
+        if(!confirm("«"+title+"» kitobini kutubxonadan o‘chirasizmi?"))return;
+        try{await readerStore.entry(key,null);localStorage.removeItem("tarix-page-"+key);await refresh()}catch{failure()}
+      };
+      list.append(row);
+    }
+  }
+  add.onclick=()=>file.click();
+  file.onchange=async()=>{
+    const pdf=file.files[0];if(!pdf)return;
+    file.value="";add.disabled=true;status.textContent="Kitob tekshirilmoqda…";
+    try{
+      const doc=await readerStore.openPDF(pdf);
+      await doc.destroy();
+      const title=pdf.name.replace(/\.pdf$/i,"").trim()||"Kitob";
+      await readerStore.entry(prefix+Date.now()+":"+title,pdf.slice(0,pdf.size,"application/pdf"));
+      await refresh();status.textContent="Kitob oflayn o‘qish uchun saqlandi.";
+    }catch{failure()}finally{add.disabled=false}
+  };
+  try{await refresh()}catch{failure()}
 }
 
 function certificateCard(origin){
@@ -1317,7 +1362,7 @@ function certificateMistakes(id){
 
 function certificateSection(origin="topics"){
   if(!S.user){auth();return}
-  clearTimers();closeModal();setNav(origin);
+  clearTimers();closeModal();setNav(origin==="topics"?"home":origin);
   const list=CERTIFICATE_VARIANTS.map(variant=>{
     const best=S.results[`sertifikat-${variant.id}`];
     const count=certificateTaskCount(variant);
@@ -1461,7 +1506,7 @@ function finishCertificate(variant,values,origin,retry,expired){
     S.stats.answered=(S.stats.answered||0)+entries.filter(item=>item.response).length;
     save();
   }
-  setNav(origin);
+  setNav(origin==="topics"?"home":origin);
   app.innerHTML=bar(`certificateSection('${origin}')`)+
     `<h2>Javoblar va tahlil</h2>
     <p class="section-sub"><strong>${right} / ${entries.length} ball</strong> · Har javob bandi 1 ball</p>

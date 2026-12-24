@@ -1,11 +1,11 @@
 {
-  "version": "33",
+  "version": "34",
   "minApkCode": 1,
   "minDesktopCode": 31,
-  "notes": "Darsliklar va Kitoblar menyusi. 6–11-sinflar uchun darsliklarni saqlash va oflayn o‘qish.",
+  "notes": "Darsliklar sinflar ichida. Kitoblar bo‘limiga shaxsiy PDF qo‘shish mumkin.",
   "sha256": {
-    "app.js": "50e60076b0bce064a2d80476ca61882511b078d880cd977d5921c6359dcb8601",
-    "style.css": "b366ece4a5bad4e52452d7e4571aaad6b1b24e4d3b778c9f6f4c88946fe9b770",
+    "app.js": "af505457dd9180acc0790a2c7bca31e327bcef075cd2b049140e1018ae8c88d7",
+    "style.css": "4cbd54029afbdc2369bab343f70bf7dd63c8f946c2208aa7bcf90211337a3348",
     "data/books.js": "05920fe74017c288b5e0e16a08802852ac317f5451e63eba6b5842bfbf943645",
     "data/config.js": "43181c0ecba2854c9e154ac850a9a88588a29ccd688616ebaf177ead27ede65a"
   }

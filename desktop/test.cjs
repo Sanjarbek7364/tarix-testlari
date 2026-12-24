@@ -21,17 +21,19 @@ const fs=require("node:fs");
  await p.click("#begin");
  await p.waitForSelector("#upd-h");
  assert.deepEqual((await p.locator(".bnav-item").allTextContents()).slice(0,2).map(x=>x.trim()),["Darsliklar","Kitoblar"]);
- await p.evaluate(()=>allTopics());
- assert.equal(await p.locator(".reader-link").count(),1);
+ await p.click('button[onclick="personalBooks()"]');
+ await p.waitForSelector("#personal-list .empty-box");
+ assert.equal(await p.locator(".reader-link,.card").count(),0);
  await p.evaluate(()=>{window.prevOpen=S.unlocked;S.unlocked=[6,7,8,9,10,11];allTopics()});
- const links=await p.locator(".reader-link").evaluateAll(list=>list.map(a=>a.href));
- assert.equal(new Set(links).size,11);
+ assert.equal(await p.locator(".reader-link").count(),0);
+ const links=[];
  for(let grade=6;grade<=11;grade++){
    for(const subject of grade===6?["tarix"]:["ozbekiston-tarixi","jahon-tarixi"]){
      await p.evaluate(([g,s])=>g===6?gradeMenu(6):subjectTopics(g,s==="jahon-tarixi"?"jahon":"uz"),[grade,subject]);
      const url="https://www.darslik365.uz/uz/textbooks/"+grade+"/"+grade+"-sinf-"+subject+"/read";
      assert.equal(await p.locator(".reader-link").getAttribute("href"),url);
-     assert(links.includes(url));
+     assert(!links.includes(url));links.push(url);
+     assert.equal((await p.locator(".bnav-item.active").innerText()).trim(),"Darsliklar");
    }
  }
  await p.evaluate(()=>{S.unlocked=window.prevOpen;gradeMenu(6)});
@@ -46,7 +48,19 @@ const fs=require("node:fs");
  await p.evaluate(()=>gradeMenu(6));
  await p.click(".book-open");
  await p.waitForFunction(()=>document.querySelector(".reader-toolbar input")?.value==="2" && document.querySelector(".paper canvas").width>300 && !document.querySelector(".paper [role=status]").textContent);
- await p.click("#reader-close");await p.click(".book-remove");await p.waitForSelector(".book-save");
+ await p.click("#reader-close");
+ const pdf=await p.pdf({pageRanges:"1"});
+ await p.evaluate(()=>personalBooks());
+ await p.setInputFiles("#personal-file",{name:"Sinov.pdf",mimeType:"application/pdf",buffer:pdf});
+ await p.waitForSelector(".personal-row");
+ await p.reload();await p.waitForSelector("#upd-h");
+ await p.evaluate(()=>personalBooks());
+ await p.click(".personal-row .reader-link");
+ await p.waitForSelector("#book-reader canvas");
+ await p.click("#reader-close");await p.click(".personal-delete");
+ await p.waitForSelector("#personal-list .empty-box");
+ await p.evaluate(()=>gradeMenu(6));
+ await p.click(".book-remove");await p.waitForSelector(".book-save");
  await c.setOffline(false);await p.evaluate(()=>{home();start(6,0)});
  await p.click(".opt");
  await p.click(".quiz-nav button:last-child");
