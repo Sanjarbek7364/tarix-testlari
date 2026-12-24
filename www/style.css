@@ -2709,3 +2709,8 @@ h2 {
 .reader-toolbar button:disabled {opacity:.45}
 .paper {overflow:auto;flex:1;min-height:0;background:#e2e8f0;text-align:center;overscroll-behavior:contain}
 .paper canvas {display:block;margin:6px auto;max-width:none;height:auto}
+
+.personal-row {display:flex;align-items:center;gap:6px;background:var(--blue-soft);border-radius:16px;padding-right:8px}
+.personal-row .reader-link {flex:1;min-width:0;border:0;cursor:pointer;font:inherit}
+.personal-delete {background:var(--bg-card);color:var(--error);border:0;border-radius:10px;padding:12px 8px;cursor:pointer}
+#book-reader .reader-toolbar strong {overflow-wrap:anywhere;max-height:4em;overflow:auto}
