@@ -686,9 +686,9 @@ function home(){
     </button>`;
   }).join("");
 
-  app.innerHTML=bar()+adminBanner+`<div class="card-list">${certificateCard("home")}${specialCard}${cards}<button class="btn btn-secondary" onclick="allTopics()">Barcha mavzu testlari</button></div>`+
+  app.innerHTML=bar()+adminBanner+`<div class="card-list">${studyCard()}${certificateCard("home")}${specialCard}${cards}<button class="btn btn-secondary" onclick="allTopics()">Barcha mavzu testlari</button></div>`+
     `<div class="upd-box"><button id="upd-h" class="btn upd-btn" onclick="checkUpdate('upd-h','upd-h-msg')">${ICO.refresh}<span>Yangilash (${verLabel()})</span></button><div id="upd-h-msg" class="upd-msg"></div></div>`+
-    `<div class="note"><span class="note-ico">${ICO.info}</span><span>6-sinfda Qadimgi dunyo tarixi, 7–11-sinflarda O‘zbekiston tarixi, Jahon tarixi va Aralash quiz mavjud. Faqat 6-sinf bepul; to‘g‘ri javob +${CONFIG.rightTokens}, xato javob -${CONFIG.wrongTokens} token.</span></div>`;
+    `<div class="note"><span class="note-ico">${ICO.info}</span><span>6-sinfda Qadimgi dunyo tarixi, 7–11-sinflarda O‘zbekiston tarixi, Jahon tarixi va Aralash quiz mavjud. Faqat 6-sinf bepul; har savolda ilk to‘g‘ri javob +${CONFIG.rightTokens}, faqat birinchi urinishdagi xato −${CONFIG.wrongTokens} token.</span></div>`;
   if(window.TARIX_DESKTOP){
     app.insertAdjacentHTML("beforeend",`<div class="btn-stack"><button class="btn btn-secondary" onclick="desktopBackup()">Natijalarni saqlash</button>
       <button class="btn btn-secondary" onclick="document.getElementById('restore-file').click()">Natijalarni tiklash</button>
@@ -1659,8 +1659,8 @@ async function wallet(notice=""){
       <div class="wallet-bal ${S.tokens<0?"neg":""}">${ICO.coin}<span>${S.tokens} token</span></div>
       ${S.tokens<0?`<div class="wallet-neg-note">Balansingiz manfiyda (${S.tokens}). To‘g‘ri javoblar yoki token paketi orqali hisobni to‘ldiring.</div>`:""}
       <div class="wallet-rules">
-        <span class="rule-chip ok">+${CONFIG.rightTokens} token · To‘g‘ri javob</span>
-        <span class="rule-chip bad">-${CONFIG.wrongTokens} token · Xato javob</span>
+        <span class="rule-chip ok">+${CONFIG.rightTokens} token · Har savolning ilk to‘g‘ri javobi</span>
+        <span class="rule-chip bad">-${CONFIG.wrongTokens} token · Faqat birinchi urinishdagi xato</span>
       </div>
     </div>`+
     `<div class="pay-card-box">
@@ -2493,13 +2493,130 @@ function show(){
     </div>`;
 }
 
+// A shuffled question has the same identity in topic, mixed and review quizzes.
+function studyId(q){
+  const text=JSON.stringify([q.q,q.o[q.a],[...q.o].sort()]);
+  let a=2166136261,b=5381;
+  for(let i=0;i<text.length;i++){
+    const c=text.charCodeAt(i);
+    a=Math.imul(a^c,16777619);
+    b=Math.imul(b,33)^c;
+  }
+  return (a>>>0).toString(36)+"."+(b>>>0).toString(36);
+}
+function studyKey(){
+  return "tarix-study-v1-"+(normEmail(S.user?.email)||S.user?.id||"guest");
+}
+function studyData(){
+  const data=JSON.parse(localStorage.getItem(studyKey())||"{}");
+  if(!data||typeof data!=="object"||Array.isArray(data))throw Error("study");
+  return data;
+}
+function recordStudy(q,choice,now=Date.now()){
+  const data=studyData(),id=studyId(q),ok=choice===q.a;
+  // Completed entries keep just the reward flag.
+  const prev=data[id],item=typeof prev==="object"?prev:{paid:prev===1};
+  let delta=0;
+  if(!ok){
+    if(!prev)delta=-Math.min(Math.max(0,S.tokens),CONFIG.wrongTokens);
+    item.errors=(item.errors||0)+1;
+    item.choice=[...q.o].sort().indexOf(q.o[choice]);
+    item.stage=0;
+    item.due=now+86400000;
+  }else{
+    if(!item.paid)delta=CONFIG.rightTokens;
+    item.paid=true;
+    if(item.due<=now){
+      item.stage++;
+      if(item.stage===3)delete item.due;
+      else item.due=now+[1,3,7][item.stage]*86400000;
+    }
+  }
+  data[id]=item.due?item:1;
+  localStorage.setItem(studyKey(),JSON.stringify(data));
+  return delta;
+}
+function pendingStudy(){
+  return Object.entries(studyData()).filter(([,x])=>x?.due).sort((a,b)=>a[1].due-b[1].due);
+}
+function studyCard(){
+  let meta;
+  try{
+    const rows=pendingStudy(),due=rows.filter(([,x])=>x.due<=Date.now()).length;
+    meta=rows.length?"Jami "+rows.length+" ta · Hozir takrorlash uchun "+due+" ta":"Aqlli takrorlash · 1, 3 va 7 kun";
+  }catch{meta="Qurilma xotirasini tekshiring"}
+  return `<button class="card" onclick="notebook()"><div class="card-left">
+    <div class="grade-badge">${ICO.refresh}</div><div class="card-body">
+    <div class="card-title">Xatolar daftari</div><div class="card-meta">${meta}</div></div></div>
+    <span class="card-action">${ICO.chevron}</span></button>`;
+}
+function studyRows(){
+  const pending=new Map(pendingStudy()),rows=[];
+  function add(topics,label){
+    for(const t of topics)for(const q of t.qs){
+      if(!pending.size)return;
+      const id=studyId(q),item=pending.get(id);
+      if(!item)continue;
+      pending.delete(id);
+      rows.push({...item,q,label:label+" · "+t.name});
+    }
+  }
+  for(let g=6;g<=11&&pending.size;g++){
+    if(!isGradeOpen(g))continue;
+    if(g===6)add(BOOKS[g].topics,"6-sinf");
+    else{
+      const sub=getGradeSubjects(g);
+      add(sub.uz.map(x=>x.t),g+"-sinf · O‘zbekiston tarixi");
+      add(sub.jahon.map(x=>x.t),g+"-sinf · Jahon tarixi");
+    }
+  }
+  for(const sp of specialMap())if(isSpecialOpen(sp.id))add(sp.topics||[],sp.title);
+  return rows.sort((a,b)=>a.due-b.due);
+}
+function notebook(page=0){
+  clearTimers();closeModal();setNav("home");
+  let rows;
+  try{rows=studyRows()}catch{alert("Daftar ochilmadi. Qurilma xotirasini tekshiring.");return}
+  const now=Date.now(),due=rows.filter(x=>x.due<=now).length,offset=page*10;
+  const list=rows.slice(offset,offset+10).map(({q,label,choice,errors,due,stage},i)=>
+    `<div class="q-card"><span class="q-eyebrow">${esc(label)}</span>
+    <p class="q">${esc(q.q)}</p><p>${errors} ta xato · ${stage}/3 bosqich</p>
+    <p>${due<=now?"Takrorlash vaqti keldi":"Keyingi mashq · "+new Date(due).toLocaleString("uz-UZ",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</p>
+    <details><summary>Javoblarni ko‘rish</summary><p>Oxirgi xato · ${esc([...q.o].sort()[choice])}</p>
+    <b>To‘g‘ri javob · ${esc(q.o[q.a])}</b></details>
+    <button class="btn btn-secondary" onclick="startStudy(${offset+i})">Qayta ishlash</button></div>`).join("");
+  app.innerHTML=bar("home()")+`<h2>Xatolar daftari</h2>
+    <p class="section-sub">Xato savolni 1 kundan keyin, so‘ng 3 va 7 kun o‘tib to‘g‘ri yechsangiz, u daftardan chiqadi. Erta mashq bosqichni oshirmaydi. Xato qilsangiz, ertadan qayta boshlaysiz.</p>
+    <p>Har savol uchun ilk to‘g‘ri javobga +${CONFIG.rightTokens} token. Faqat birinchi urinish xato bo‘lsa, balansdan ${CONFIG.wrongTokens} token yechiladi.</p>
+    <div class="btn-stack">
+    ${due?`<button class="btn btn-primary" onclick="startStudy('due')">Aqlli takrorlash · ${Math.min(20,due)} ta</button>`:""}
+    ${rows.length?`<button class="btn btn-secondary" onclick="startStudy('all')">Mashq qilish · ${Math.min(20,rows.length)} ta</button>`:""}
+    </div>${list||'<div class="empty-box">Hozircha xatolar yo‘q. Testdagi xato savollaringiz shu yerda saqlanadi.</div>'}
+    <div class="btn-stack">${page?`<button class="btn btn-secondary" onclick="notebook(${page-1})">Oldingi sahifa</button>`:""}
+    ${rows.length>offset+10?`<button class="btn btn-secondary" onclick="notebook(${page+1})">Keyingi sahifa</button>`:""}</div>`;
+  window.scrollTo(0,0);
+}
+function startStudy(mode){
+  const rows=studyRows(),now=Date.now();
+  const batch=typeof mode==="number"?rows.slice(mode,mode+1):
+    (mode==="all"?shuffleArr(rows):rows.filter(x=>x.due<=now)).slice(0,20);
+  if(!batch.length)return notebook();
+  runQuiz({study:true,label:"Aqlli takrorlash",n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,qs:batch.map(x=>x.q)});
+}
+
 function pick(k){
   if(!T||T.done||T.responses.has(T.n))return;
   const q=T.qs[T.n];
   if(!Number.isInteger(k)||k<0||k>=q.o.length)return;
   const ok=k===q.a;
+  let delta;
+  try{delta=recordStudy(q,k)}catch{
+    alert("Javob saqlanmadi. Xotirani tekshirib, qayta urinib ko‘ring.");return;
+  }
   T.responses.set(T.n,k);
-  if(ok){T.right++;S.tokens+=CONFIG.rightTokens}else{T.wrong++;S.tokens-=CONFIG.wrongTokens}
+  if(ok)T.right++;else T.wrong++;
+  T.delta=(T.delta||0)+delta;
+  S.tokens+=delta;
   save();
   show();
   beep(ok);
@@ -2527,9 +2644,9 @@ function finish(){
   if(T.done)return;
   T.done=true;
   clearTimers();closeModal();setNav("home");
-  const key=T.rKey||(T.g+"-"+T.i),sc=T.right+"/"+T.qs.length,delta=T.right*CONFIG.rightTokens-T.wrong*CONFIG.wrongTokens;
+  const key=T.rKey||(T.g+"-"+T.i),sc=T.right+"/"+T.qs.length,delta=T.delta||0;
   const best=parseInt(S.results[key]);
-  if(!(best>=T.right)){S.results[key]=sc}
+  if(!T.study&&!(best>=T.right)){S.results[key]=sc}
   S.stats.tests=(S.stats.tests||0)+1;
   S.stats.right=(S.stats.right||0)+T.right;
   S.stats.answered=(S.stats.answered||0)+T.right+T.wrong;
@@ -2539,9 +2656,9 @@ function finish(){
   const barColor=pct>=70?"var(--success)":pct>=40?"var(--primary-blue)":"var(--gold)";
   const topicName=T.topicName||(getBook(T.g)&&getBook(T.g).topics[T.i]?getBook(T.g).topics[T.i].name:"");
   const gArg=/^\d+$/.test(String(T.g))?Number(T.g):`'${esc(T.g)}'`;
-  const retryFn=T.mixed?"launchMixed()":T.subj?`startSubject(${T.g},'${T.subj}',${T.i})`:`start(${gArg},${T.i})`;
-  const backFn=T.mixed?`mixedSetup(${T.g})`:T.subj?`subjectTopics(${T.g},'${T.subj}')`:`topics(${gArg})`;
-  const backLbl=T.mixed?"Aralash quiz sozlamalari":"Mavzular";
+  const retryFn=T.study?"startStudy('all')":T.mixed?"launchMixed()":T.subj?`startSubject(${T.g},'${T.subj}',${T.i})`:`start(${gArg},${T.i})`;
+  const backFn=T.study?"notebook()":T.mixed?`mixedSetup(${T.g})`:T.subj?`subjectTopics(${T.g},'${T.subj}')`:`topics(${gArg})`;
+  const backLbl=T.study?"Xatolar daftari":T.mixed?"Aralash quiz sozlamalari":"Mavzular";
 
   const review=T.qs.map((q,i)=>{
     if(!q.source)return "";
@@ -2566,7 +2683,8 @@ function finish(){
       </div>
     </div>
     <div class="btn-stack">
-      <button class="btn btn-primary" onclick="${retryFn}">Qayta ishlash</button>
+      ${T.study?"":`<button class="btn btn-primary" onclick="${retryFn}">Qayta ishlash</button>`}
+      ${T.wrong&&!T.study?'<button class="btn btn-secondary" onclick="notebook()">Xatolar daftari</button>':""}
       <button class="btn btn-secondary" onclick="${backFn}">${backLbl}</button>
     </div>
     ${review?`<h3>Javoblar va tahlil</h3>${review}`:""}`;

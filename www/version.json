@@ -1,10 +1,10 @@
 {
-  "version": "35",
+  "version": "36",
   "minApkCode": 1,
   "minDesktopCode": 31,
-  "notes": "Ichki PDF o‘quvchi, internetsiz PDF qo‘shish va saqlangan faylni tekshirish.",
+  "notes": "Xatolar daftari va 1, 3, 7 kunlik aqlli takrorlash. Har savolda ilk to‘g‘ri javobga bir marta token beriladi.",
   "sha256": {
-    "app.js": "87b18f9533e84055e133f2c2847b6db7069a672ee0f843ce1fe9f3e87ebe5a38",
+    "app.js": "2e4624386e81974c9a38d90063c9b2257954fbbb98a5d23dad3c2008c26c452f",
     "style.css": "4cbd54029afbdc2369bab343f70bf7dd63c8f946c2208aa7bcf90211337a3348",
     "data/books.js": "05920fe74017c288b5e0e16a08802852ac317f5451e63eba6b5842bfbf943645",
     "data/config.js": "43181c0ecba2854c9e154ac850a9a88588a29ccd688616ebaf177ead27ede65a"
