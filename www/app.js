@@ -294,8 +294,8 @@ function setNav(tab){
   nav.id="tarix-bnav";
   nav.className="bnav";
   nav.innerHTML=`<div class="bnav-inner">
-    <button type="button" class="bnav-item ${tab==="home"?"active":""}" onclick="home()"><span class="bnav-ico">${ICO.navHome}</span><span>Asosiy</span></button>
-    <button type="button" class="bnav-item ${tab==="topics"?"active":""}" onclick="allTopics()"><span class="bnav-ico">${ICO.navTopics}</span><span>Mavzular</span></button>
+    <button type="button" class="bnav-item ${tab==="home"?"active":""}" onclick="home()"><span class="bnav-ico">${ICO.navHome}</span><span>Darsliklar</span></button>
+    <button type="button" class="bnav-item ${tab==="topics"?"active":""}" onclick="allTopics()"><span class="bnav-ico">${ICO.navTopics}</span><span>Kitoblar</span></button>
     <button type="button" class="bnav-item ${tab==="results"?"active":""}" onclick="resultsOverview()"><span class="bnav-ico">${ICO.navRes}</span><span>Natijalar</span></button>
     <button type="button" class="bnav-item ${tab==="profile"?"active":""}" onclick="profile()"><span class="bnav-ico">${ICO.navProf}</span><span>Sahifam</span></button>
     <button type="button" class="bnav-item ${tab==="wallet"?"active":""}" onclick="wallet()"><span class="bnav-ico">${ICO.navWallet}</span><span>Jamg‘arma</span></button>
@@ -814,6 +814,170 @@ function openGrade(g){
   gradeMenu(g);
 }
 
+const readerStore=(()=>{
+  let connection,engine;
+  function storage(){
+    if(!connection)connection=new Promise((resolve,reject)=>{
+      const req=indexedDB.open("tarixbek-books",1);
+      req.onupgradeneeded=()=>req.result.createObjectStore("pdf");
+      req.onsuccess=()=>resolve(req.result);
+      req.onerror=()=>reject(req.error);
+    });
+    return connection;
+  }
+  async function entry(key,data){
+    const db=await storage();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction("pdf",data===undefined?"readonly":"readwrite"),store=tx.objectStore("pdf");
+      const req=data===undefined?store.get(key):data===null?store.delete(key):store.put(data,key);
+      tx.oncomplete=()=>resolve(req.result);
+      tx.onabort=()=>reject(tx.error);
+    });
+  }
+  async function library(){
+    if(engine)return engine;
+    const modules=await Promise.all(["pdf","pdf.worker"].map(async (name,i)=>{
+      const key=name+"-4.10.38";
+      const cached=await entry(key);
+      const source=cached||await fetch("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/"+name+".min.mjs",{credentials:"omit"}).then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()});
+      const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",source)),b=>b.toString(16).padStart(2,"0")).join("");
+      if(digest!==["27fc2a057a00f92a4334ad06e17dbd7259912954e9fb7f76400bcca5fd190a9c","1baa1844c89c80a5b2797c916e75ab29254be46d8e9cb53cb6364d7aad84be36"][i])throw Error();
+      if(!cached)await entry(key,source);
+      return URL.createObjectURL(new Blob([source],{type:"text/javascript"}));
+    }));
+    const pdf=await import(modules[0]);
+    pdf.GlobalWorkerOptions.workerSrc=modules[1];
+    engine=pdf;return pdf;
+  }
+  async function openPDF(blob){
+    if(!blob||!(await blob.slice(0,1024).text()).includes("%PDF-"))throw Error();
+    const pdf=await library();
+    return pdf.getDocument({data:new Uint8Array(await blob.arrayBuffer()),isEvalSupported:false,useSystemFonts:true}).promise;
+  }
+  async function keys(){
+    const db=await storage();
+    return new Promise((resolve,reject)=>{
+      const q=db.transaction("pdf").objectStore("pdf").getAllKeys();
+      q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);
+    });
+  }
+  return {entry,openPDF,keys};
+})();
+function bookStatus(key,saved){
+  for(const item of document.querySelectorAll('[data-book="'+key+'"]')){
+    item.querySelector(".book-save").hidden=saved;
+    item.querySelector(".book-open").hidden=!saved;
+    item.querySelector(".book-remove").hidden=!saved;
+    item.querySelector(".book-import").hidden=saved;
+  }
+}
+async function refreshBooks(){
+  const items=[...document.querySelectorAll("[data-book]")];
+  if(!items.length)return;
+  try{
+    const keys=await readerStore.keys();
+    for(const item of items)bookStatus(item.dataset.book,keys.includes(item.dataset.book));
+  }catch{}
+}
+async function bookAction(control,mode){
+  const box=control.closest("[data-book]"),key=box.dataset.book,status=box.querySelector(".book-status");
+  if(box.dataset.busy)return;
+  const file=control.files?.[0];
+  if(mode==="import"&&!file)return;
+  if(mode==="remove"&&!confirm("Saqlangan PDF qurilmadan o‘chirilsinmi? Test natijalari saqlanadi."))return;
+  box.dataset.busy="1";
+  let doc;
+  try{
+    if(mode==="remove"){
+      await readerStore.entry(key,null);bookStatus(key,false);status.textContent="";return;
+    }
+    status.textContent=mode==="open"?"Ochilmoqda…":"Saqlanmoqda…";
+    let blob=file||await readerStore.entry(key);
+    if(!blob){
+      if(mode==="open"){bookStatus(key,false);throw Error()}
+      const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),90000);
+      try{
+        const r=await fetch(box.querySelector(".pdf-source").href,{credentials:"omit",signal:ctl.signal});
+        if(!r.ok)throw Error();
+        blob=await r.blob();
+      }finally{clearTimeout(timer)}
+    }
+    doc=await readerStore.openPDF(blob);
+    if(mode!=="open")await readerStore.entry(key,blob.slice(0,blob.size,"application/pdf"));
+    bookStatus(key,true);status.textContent="Qurilmada saqlandi";
+    if(box.isConnected){showBook(doc,key,box.dataset.title);doc=null}
+  }catch(e){
+    status.textContent=e?.name==="QuotaExceededError"?"Qurilmada bo‘sh joy yetarli emas.":mode==="save"?"PDF havolasidan yuklab, «PDF tanlash»ni bosing.":mode==="import"?"PDF va internetni tekshiring. Birinchi saqlashda internet kerak.":"PDF ochilmadi. Faylni qayta saqlang.";
+  }finally{delete box.dataset.busy;if(file)control.value="";if(doc)doc.destroy()}
+}
+function showBook(doc,key,title){
+  const wrap=document.createElement("section");
+  wrap.id="book-reader";wrap.setAttribute("role","dialog");wrap.setAttribute("aria-label",title);
+  wrap.innerHTML=`<div class="reader-toolbar"><button id="reader-close">← Orqaga</button><strong>${esc(title)}</strong><button id="less" aria-label="Kichraytirish">−</button><button id="more" aria-label="Kattalashtirish">+</button></div>
+  <div class="paper"><canvas></canvas><div role="status"></div></div>
+  <div class="reader-toolbar"><button id="prevPage">Oldingi</button><input type="number" aria-label="Sahifa" min="1" max="${doc.numPages}"> / ${doc.numPages}<button id="nextPage">Keyingi</button></div>`;
+  document.body.append(wrap);
+  const q=s=>wrap.querySelector(s),paper=q(".paper"),input=q("input"),canvas=q("canvas"),remember="tarix-page-"+key;
+  let n=1,zoom=1,rendering=false;
+  try{n=Math.min(doc.numPages,Math.max(1,parseInt(localStorage.getItem(remember))||1))}catch{}
+  async function draw(page,scale=zoom){
+    if(rendering)return;
+    n=Math.min(doc.numPages,Math.max(1,Math.floor(page)||1));zoom=Math.min(3,Math.max(1,scale));input.value=n;
+    rendering=true;input.disabled=true;
+    q("#prevPage").disabled=n===1;q("#nextPage").disabled=n===doc.numPages;
+    q("[role=status]").textContent="Yuklanmoqda…";
+    try{
+      const p=await doc.getPage(n);
+      const width=Math.max(120,Math.min(paper.clientWidth-12,940))*zoom;
+      const vp=p.getViewport({scale:Math.min(2400,width*Math.min(2,window.devicePixelRatio||1))/p.getViewport({scale:1}).width});
+      canvas.width=vp.width;canvas.height=vp.height;canvas.style.width=width+"px";
+      await p.render({canvasContext:canvas.getContext("2d"),viewport:vp}).promise;
+      paper.scrollTo(0,0);q("[role=status]").textContent="";
+      try{localStorage.setItem(remember,String(n))}catch{}
+      p.cleanup();
+    }catch{q("[role=status]").textContent="Sahifani ko‘rsatib bo‘lmadi."}
+    finally{rendering=false;input.disabled=false}
+  }
+  input.onchange=()=>draw(Number(input.value));
+  input.onkeydown=e=>{if(e.key==="Enter")input.blur()};
+  q("#prevPage").onclick=()=>draw(n-1);q("#nextPage").onclick=()=>draw(n+1);
+  q("#less").onclick=()=>draw(n,zoom-.5);q("#more").onclick=()=>draw(n,zoom+.5);
+  const escape=e=>{if(e.key==="Escape")q("#reader-close").click()};
+  document.addEventListener("keydown",escape);
+  q("#reader-close").onclick=()=>{document.removeEventListener("keydown",escape);wrap.remove();doc.destroy()};
+  draw(n);
+}
+
+let bookRefreshPending=false;
+function scheduleBookRefresh(){
+  if(bookRefreshPending)return;
+  bookRefreshPending=true;
+  queueMicrotask(()=>{bookRefreshPending=false;refreshBooks()});
+}
+function textbookLink(g,subject,compact=false){
+  if(!Number.isInteger(g)||g<6||g>11||!isGradeOpen(g))return "";
+  const slug=g===6?"tarix":subject==="uz"?"ozbekiston-tarixi":"jahon-tarixi";
+  const title=g===6?"Qadimgi dunyo tarixi":subject==="uz"?"O‘zbekiston tarixi":"Jahon tarixi";
+  const url="https://www.darslik365.uz/uz/textbooks/"+g+"/"+g+"-sinf-"+slug+"/read";
+  const target=window.Capacitor?.isNativePlatform?.()?"_self":"_blank";
+  const pdf="https://static.oliygoh.uz/uploads/darsliklar/"+g+"/"+slug+"-"+g+"-sinf-uz.pdf";
+  queueMicrotask(scheduleBookRefresh);
+  return `<section class="book-box" data-title="${g}-sinf · ${title}" data-book="${g}-${slug}">
+    <a class="reader-link" href="${url}" target="${target}" rel="noopener noreferrer"
+    aria-label="${g}-sinf ${title} darsligini o‘qish, Darslik365">
+    ${ICO.book}<span><strong>${compact?g+"-sinf · "+title:"Darslikni o‘qish"}</strong>
+    <small>${compact?"Darslikni o‘qish · ":""}Darslik365 · Onlayn</small></span>
+    <b aria-hidden="true">↗</b></a>
+    <div class="book-tools">
+      <button class="book-save" onclick="bookAction(this,'save')">Oflayn saqlash</button>
+      <button class="book-open" hidden onclick="bookAction(this,'open')">Oflayn o‘qish</button>
+      <button class="book-remove" hidden onclick="bookAction(this,'remove')">O‘chirish</button>
+      <a class="pdf-source" href="${pdf}" target="${target}" rel="noopener noreferrer">PDF</a>
+      <button class="book-import" onclick="this.nextElementSibling.click()">PDF tanlash</button>
+      <input hidden type="file" accept=".pdf,application/pdf" onchange="bookAction(this,'import')">
+    </div><div class="book-status" role="status"></div></section>`;
+}
+
 function gradeMenu(g){
   if(!S.user){auth();return}
   clearTimers();closeModal();setNav("home");
@@ -833,6 +997,7 @@ function gradeMenu(g){
           <span class="badge-teal"><span class="dot-teal"></span>Bepul</span>
           ${doneCount?`<span class="badge-best">${doneCount} / ${tList.length} mavzu ishlangan</span>`:""}
         </div>
+        ${textbookLink(g,"ancient")}
         <button type="button" class="btn btn-primary grade-start-btn" ${tList.length?"":"disabled"} onclick="topics(${g})">Testni ishlash</button>
       </div>`;
     return;
@@ -899,7 +1064,7 @@ function subjectTopics(g,subj){
   :`<div class="empty-box">${g}-sinf ${title} savollari tez orada qo‘shiladi.<button class="btn btn-secondary" onclick="gradeMenu(${g})">Orqaga</button></div>`;
 
   app.innerHTML=bar(`gradeMenu(${g})`)+
-    `<h2>${g}-sinf · ${title}</h2>`+
+    `<h2>${g}-sinf · ${title}</h2>`+textbookLink(g,subj)+
     `<p class="section-sub">${items.length?items.length+" ta mavzu mavjud":"Tez orada qo‘shiladi"}</p>`+
     body;
 }
@@ -1052,6 +1217,7 @@ function topics(g){
 
   app.innerHTML=bar(backFn)+
     `<h2>${isSpecialId(g)?esc(book.title):`${g}-sinf · ${esc(book.title)}`}</h2>`+
+    (isSingleGrade(g)?textbookLink(6,"ancient"):"")+
     `<p class="section-sub">${book.topics.length} ta mavzu mavjud</p>`+
     `<div class="card-list">${list}</div>`;
 }
@@ -1111,7 +1277,13 @@ function allTopics(){
 
   const blocks=certificateCard("topics")+spCards+grCards;
   const body=blocks?`<div class="card-list">${blocks}</div>`:`<div class="empty-box">Hozircha ochiq mavzular yo‘q. 6-sinf bepul (savollar tez orada), 7–11-sinflar hamda Maxsus bo‘limni token bilan ochishingiz mumkin.<button class="btn btn-primary" onclick="wallet()">Jamg‘armaga o‘tish</button></div>`;
-  app.innerHTML=bar("home()")+`<h2>Ochiq mavzular</h2><p class="section-sub">Hozircha yechish uchun tayyor mavzular</p>${body}`;
+  const shelf=[6,7,8,9,10,11].filter(isGradeOpen).map(g=>
+    isSingleGrade(g)?textbookLink(g,"ancient",true):textbookLink(g,"uz",true)+textbookLink(g,"jahon",true)
+  ).join("");
+  app.innerHTML=bar("home()")+`<h2>Kitoblar</h2>
+    <p class="section-sub">Birinchi saqlash uchun internet kerak. PDF nashri onlayn kitobdan farq qilishi mumkin.</p>
+    <div class="reader-shelf">${shelf}</div>
+    <h2>Mavzu testlari</h2>${body}`;
 }
 
 function certificateCard(origin){
@@ -2210,6 +2382,8 @@ function confirmExitApp(){
 }
 
 function handleBackAction(){
+  const readerClose=document.getElementById("reader-close");
+  if(readerClose){readerClose.click();return true}
   if(document.getElementById("tarix-modal")){closeModal();return true}
   if(T&&!T.done){confirmFinish();return true}
   const backBtn=S.user&&document.querySelector(".bar .back");

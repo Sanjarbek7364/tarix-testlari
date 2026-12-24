@@ -1,11 +1,11 @@
 {
-  "version": "32",
+  "version": "33",
   "minApkCode": 1,
   "minDesktopCode": 31,
-  "notes": "Chiqish va testni yakunlash oynalarida Ha va Yo‘q tugmalari tenglashtirildi.",
+  "notes": "Darsliklar va Kitoblar menyusi. 6–11-sinflar uchun darsliklarni onlayn o‘qish.",
   "sha256": {
-    "app.js": "b4fed5918747d423ad6321eb7ab7bdeb8531cf71cdcec31106deb0ff4d0084c7",
-    "style.css": "a5a3d74ae07589367f06eb2af21031c31c28c08050a7032d4857a5b798406b59",
+    "app.js": "50e60076b0bce064a2d80476ca61882511b078d880cd977d5921c6359dcb8601",
+    "style.css": "b366ece4a5bad4e52452d7e4571aaad6b1b24e4d3b778c9f6f4c88946fe9b770",
     "data/books.js": "05920fe74017c288b5e0e16a08802852ac317f5451e63eba6b5842bfbf943645",
     "data/config.js": "43181c0ecba2854c9e154ac850a9a88588a29ccd688616ebaf177ead27ede65a"
   }

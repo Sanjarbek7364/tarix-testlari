@@ -1,0 +1,22 @@
+name: Tarixbek Windows browser test
+on:
+  push:
+    branches: ['build/books-33']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/*.cjs && node desktop/build.cjs && git diff --exit-code www/version.json
+      - run: npm install --prefix desktop --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
+      - run: |
+          curl -fsSL -r 0-20 https://static.oliygoh.uz/uploads/darsliklar/9/ozbekiston-tarixi-9-sinf-uz.pdf -o check.pdf && head -c 5 check.pdf || echo 'PDF missing'
+      - run: CHROME=$(which google-chrome) node desktop/test.cjs
