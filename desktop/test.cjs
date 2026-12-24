@@ -38,6 +38,13 @@ const fs=require("node:fs");
  }
  await p.evaluate(()=>{S.unlocked=window.prevOpen;gradeMenu(6)});
  p.on("console",m=>{if(m.type()==="error")console.log(m.text().slice(0,180))});
+ const sample=await p.pdf({pageRanges:"1"});
+ await c.setOffline(true);
+ await p.setInputFiles(".book-tools input",{name:"Kitob.pdf",mimeType:"application/pdf",buffer:sample});
+ await p.waitForFunction(()=>document.querySelector(".paper canvas")?.width>300);
+ await p.click("#reader-close");await p.click(".book-remove");
+ await p.waitForSelector(".book-save");
+ await c.setOffline(false);
  await p.click(".book-save");
  await p.waitForSelector("#book-reader canvas",{timeout:70000});
  await p.waitForFunction(()=>document.querySelector(".paper canvas").width>300 && !document.querySelector(".paper [role=status]").textContent);
