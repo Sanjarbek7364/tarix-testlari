@@ -1004,6 +1004,12 @@ function textbookLink(g,subject){
     </div><div class="book-status" role="status"></div></section>`;
 }
 
+function toggleCavalry(button){
+  const paused=button.previousElementSibling.classList.toggle("still");
+  button.textContent=paused?"Fon ▶":"Fon Ⅱ";
+  button.setAttribute("aria-label",paused?"Fonni harakatlantirish":"Fonni to‘xtatish");
+  try{localStorage.setItem("tarix-motion",paused?"off":"on")}catch{}
+}
 function gradeMenu(g){
   if(!S.user){auth();return}
   clearTimers();closeModal();setNav("home");
@@ -1029,7 +1035,11 @@ function gradeMenu(g){
     return;
   }
   const sub=getGradeSubjects(g);
+  let paused=false;
+  try{paused=localStorage.getItem("tarix-motion")==="off"}catch{}
   app.innerHTML=bar("home()")+
+    `<div class="cavalry${paused?" still":""}" aria-hidden="true"><i></i><i></i><b></b><b></b><b></b></div>`+
+    `<button type="button" class="motion-switch" aria-label="${paused?"Fonni harakatlantirish":"Fonni to‘xtatish"}" onclick="toggleCavalry(this)">${paused?"Fon ▶":"Fon Ⅱ"}</button>`+
     `<h2>${g}-sinf</h2>`+
     `<p class="section-sub">Yo‘nalish yoki aralash testni tanlang</p>`+
     `<div class="card-list">
