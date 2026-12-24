@@ -1,11 +1,11 @@
 {
-  "version": "31",
+  "version": "32",
   "minApkCode": 1,
   "minDesktopCode": 31,
-  "notes": "Windows uchun oflayn testlar, yangilanish xabari va natijalar zaxirasi.",
+  "notes": "Chiqish va testni yakunlash oynalarida Ha va Yo‘q tugmalari tenglashtirildi.",
   "sha256": {
-    "app.js": "f3d272e83b41e67c80816bbb0607049435a6c1ad3710b7debce08a560f915c31",
-    "style.css": "708227cc28bafd93044b469bd68538add153dceb0226ba0a59fdd3e7b6e109c3",
+    "app.js": "b4fed5918747d423ad6321eb7ab7bdeb8531cf71cdcec31106deb0ff4d0084c7",
+    "style.css": "a5a3d74ae07589367f06eb2af21031c31c28c08050a7032d4857a5b798406b59",
     "data/books.js": "05920fe74017c288b5e0e16a08802852ac317f5451e63eba6b5842bfbf943645",
     "data/config.js": "43181c0ecba2854c9e154ac850a9a88588a29ccd688616ebaf177ead27ede65a"
   }
