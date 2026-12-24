@@ -192,7 +192,7 @@ const save=()=>{
 
 const app=document.getElementById("app");
 let timerId=null,updating=false,profTab="results",navTab="home",allowBrowserBack=false,navSeq=0,lastPresencePing=0,ADMIN_USERS_CACHE=null;
-const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"30");
+const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"31");
 const isSingleGrade=g=>Number(g)===6;
 const isProPlus=uOrEmail=>{
   const u=typeof uOrEmail==="string"?{email:uOrEmail}:(uOrEmail||S.user);
@@ -389,7 +389,48 @@ async function checkUpdate(btnId,msgId){
 }
 
 // ===== KIRISH / GOOGLE PROFIL =====
+function desktopBackup(){
+  const data={format:"Tarixbek-1",results:S.results,stats:S.stats};
+  const link=document.createElement("a");
+  link.download="Tarixbek-natijalar.json";
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
+async function desktopRestore(input){
+  const file=input.files[0];if(!file)return;
+  input.value="";
+  try{
+    if(file.size>2000000)throw Error();
+    const data=JSON.parse(await file.text());
+    if(data.format!=="Tarixbek-1"||!data.results||typeof data.results!=="object"||Array.isArray(data.results))throw Error();
+    const results={...S.results},stats={...S.stats};
+    for(const [key,value] of Object.entries(data.results)){
+      if(!/^[a-zA-Z0-9_-]+-[0-9]+$/.test(key)||typeof value!=="string"||!/^\d{1,6}\/\d{1,6}$/.test(value))throw Error();
+      const [n,total]=value.split("/").map(Number);if(!total||n>total)throw Error();
+      if(!(parseInt(results[key])>=n))results[key]=value;
+    }
+    for(const key of ["tests","right","answered"]){
+      const v=data.stats[key];if(!Number.isSafeInteger(v)||v<0)throw Error();
+      stats[key]=Math.max(stats[key],v);
+    }
+    if(!confirm("Eng yaxshi natijalarni birlashtirasizmi? Tokenlar o‘zgarmaydi."))return;
+    localStorage.setItem(STORE_KEY,JSON.stringify({...S,results,stats}));
+    S.results=results;S.stats=stats;save();home();alert("Natijalar tiklandi.");
+  }catch{alert("Zaxira faylini yoki brauzer xotirasini tekshiring.")}
+}
 function auth(prefillName=""){
+  if(window.TARIX_DESKTOP){
+    clearTimers();closeModal();setNav("");
+    app.innerHTML=`<div class="welcome"><div class="welcome-card">
+      <img width="96" height="96" style="border-radius:24px" src="${document.querySelector('link[rel=icon]').href}" alt="">
+      <h1 class="welcome-title">Tarixbek ${verLabel()}</h1>
+      <p class="auth-sub">Natijalar shu brauzerda saqlanadi. Testlarni internetsiz ham ishlashingiz mumkin.</p>
+      <button id="begin" class="btn btn-primary">Boshlash</button>
+      <button id="upd-w" class="upd-link" onclick="checkUpdate('upd-w','upd-w-msg')">Yangilash</button>
+      <div id="upd-w-msg" class="upd-msg"></div></div></div>`;
+    document.getElementById("begin").onclick=()=>completeSignIn("O‘quvchi","offline@example.invalid","offline");
+    window.tarixDesktopNotice();return;
+  }
   clearTimers();closeModal();setNav("");
   app.innerHTML=`<div class="welcome"><div class="welcome-card">
     <div class="welcome-ico">${ICO.book}</div>
@@ -648,6 +689,12 @@ function home(){
   app.innerHTML=bar()+adminBanner+`<div class="card-list">${certificateCard("home")}${specialCard}${cards}</div>`+
     `<div class="upd-box"><button id="upd-h" class="btn upd-btn" onclick="checkUpdate('upd-h','upd-h-msg')">${ICO.refresh}<span>Yangilash (${verLabel()})</span></button><div id="upd-h-msg" class="upd-msg"></div></div>`+
     `<div class="note"><span class="note-ico">${ICO.info}</span><span>6-sinfda Qadimgi dunyo tarixi, 7–11-sinflarda O‘zbekiston tarixi, Jahon tarixi va Aralash quiz mavjud. Faqat 6-sinf bepul; to‘g‘ri javob +${CONFIG.rightTokens}, xato javob -${CONFIG.wrongTokens} token.</span></div>`;
+  if(window.TARIX_DESKTOP){
+    app.insertAdjacentHTML("beforeend",`<div class="btn-stack"><button class="btn btn-secondary" onclick="desktopBackup()">Natijalarni saqlash</button>
+      <button class="btn btn-secondary" onclick="document.getElementById('restore-file').click()">Natijalarni tiklash</button>
+      <input hidden type="file" accept=".json" id="restore-file" onchange="desktopRestore(this)"></div>`);
+    window.tarixDesktopNotice();
+  }
   pingPresence();
   refreshOrderStateAsync();
 }
@@ -1319,6 +1366,7 @@ function previewReceiptImg(src){
 }
 
 async function wallet(notice=""){
+  if(window.TARIX_DESKTOP){alert("Kompyuterda tokenlarni test ishlash orqali yig‘asiz.");return}
   if(!S.user){auth();return}
   clearTimers();closeModal();setNav("wallet");
   const allOrders=await getOrders();
