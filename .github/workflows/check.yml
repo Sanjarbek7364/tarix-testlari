@@ -12,13 +12,13 @@ jobs:
         run: |
           python - <<'PY'
           import urllib.request as u,concurrent.futures as f
-          paths=["6/qadimgi_dunyo_tarixi_6_uzb.pdf","7/ozbekiston_tarixi_7_uzb.pdf","7/jahon_tarixi_7_uzb.pdf","8/ozbekiston_tarixi_8_uzb.pdf","8/jahon_tarixi_8_uzb.pdf","9/ozbekiston_tarixi_9_uzb.pdf","9/jahon_tarixi_9_uzb.pdf","10/ozbekiston_tarixi_10_uzb.pdf","10/jahon_tarixi_10_uzb.pdf","11/ozbekiston_tarixi_11_uzb.pdf","11/jahon_tarixi_11_uzb.pdf"]
+          paths=["https://static.oliygoh.uz/uploads/darsliklar/6/tarix-6-sinf-uz.pdf","https://static.oliygoh.uz/uploads/darsliklar/7/ozbekiston-tarixi-7-sinf-uz.pdf","https://static.oliygoh.uz/uploads/darsliklar/7/jahon-tarixi-7-sinf-uz.pdf","https://static.oliygoh.uz/uploads/darsliklar/8/ozbekiston-tarixi-8-sinf-uz.pdf","https://static.oliygoh.uz/uploads/darsliklar/8/jahon-tarixi-8-sinf-uz.pdf","https://static.oliygoh.uz/uploads/4/ozbekiston_tarixi_9_uzb.pdf","https://static.oliygoh.uz/uploads/darsliklar/9/jahon-tarixi-9-sinf-uz.pdf","https://static.oliygoh.uz/uploads/darsliklar/10/ozbekiston-tarixi-10-sinf-uz.pdf","https://static.oliygoh.uz/uploads/darsliklar/10/jahon-tarixi-10-sinf-uz.pdf","https://static.oliygoh.uz/uploads/darsliklar/11/ozbekiston-tarixi-11-sinf-uz.pdf","https://static.oliygoh.uz/uploads/darsliklar/11/jahon-tarixi-11-sinf-uz.pdf"]
           def check(url):
            try:
             with u.urlopen(u.Request(url,headers={'Origin':'https://localhost','Range':'bytes=0-60'}),timeout=17) as r:
              print('BOOK',url,r.status,r.headers.get('access-control-allow-origin'),r.read(5))
            except Exception as e: print('BOOK',url,str(e)[:55])
-          with f.ThreadPoolExecutor(6) as pool:list(pool.map(check,[base+p for base in ['https://edutalim.uz/textbooks/','https://old.eduportal.uz/Umumiyfiles/darsliklar/'] for p in paths]))
+          with f.ThreadPoolExecutor(6) as pool:list(pool.map(check,paths))
           PY
       - run: |
           for f in pdf pdf.worker; do curl -fsSL "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/$f.min.mjs" -o "$f.mjs" && sha256sum "$f.mjs"; done
