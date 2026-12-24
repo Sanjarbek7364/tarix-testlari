@@ -56,7 +56,7 @@ test("a failed update re-enables the button and leaves the app open", async () =
 
 test("installed original APKs can obtain the update without the retired preview offer", () => {
   const version = JSON.parse(fs.readFileSync(path.join(root, "www/version.json"), "utf8"));
-  assert.match(version.version, /^1\.\d+\.\d+$/);
+  assert.match(version.version, /^[1-9]\d*$/);
   assert.equal(version.minApkCode, 1);
   assert.equal(fs.existsSync(path.join(root, "www/apk-release.json")), false);
   assert.doesNotMatch(source, /apk-release\.json|Yangi APKni yuklash|legacyAnnounceBootstrap/);

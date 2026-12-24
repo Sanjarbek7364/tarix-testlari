@@ -1,5 +1,5 @@
 {
-  "version": "1.10.18",
+  "version": "30",
   "minApkCode": 1,
-  "notes": "Testlarda avtomatik o‘tish o‘chirildi. Oldingi va Keyingi tugmalari qo‘shildi; javoblar va tokenlar qayta hisoblanmaydi."
+  "notes": "Ilova nomi Tarixbek bo‘ldi. Android bosh ekranidagi yangi ikonka yangi APK bilan o‘rnatiladi."
 }

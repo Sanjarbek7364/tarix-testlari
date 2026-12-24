@@ -1,3 +1,4 @@
+document.title="Tarixbek";
 // ===== HOLAT VA PROFILLAR =====
 const STORE_KEY="tarix",PROFILES_KEY="tarix_profiles",ORDERS_KEY="tarix_orders";
 const defaultState=()=>({tokens:0,unlocked:[6],results:{},stats:{tests:0,right:0,answered:0},creditedOrders:[],user:null});
@@ -191,7 +192,7 @@ const save=()=>{
 
 const app=document.getElementById("app");
 let timerId=null,updating=false,profTab="results",navTab="home",allowBrowserBack=false,navSeq=0,lastPresencePing=0,ADMIN_USERS_CACHE=null;
-const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.10.1");
+const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"30");
 const isSingleGrade=g=>Number(g)===6;
 const isProPlus=uOrEmail=>{
   const u=typeof uOrEmail==="string"?{email:uOrEmail}:(uOrEmail||S.user);
@@ -392,7 +393,7 @@ function auth(prefillName=""){
   clearTimers();closeModal();setNav("");
   app.innerHTML=`<div class="welcome"><div class="welcome-card">
     <div class="welcome-ico">${ICO.book}</div>
-    <span class="welcome-tag">Tarix testlari</span>
+    <span class="welcome-tag">Tarixbek</span>
     <h1 class="welcome-title">Profilga kirish</h1>
     <p class="auth-sub">Ism yoki taxallusingizni kiriting va saqlangan ilova profilingizga kiring</p>
     <div class="field">
@@ -588,7 +589,7 @@ function avatarHtml(userObj,sizeCls="lg",showCam=false){
 // ===== ASOSIY EKRANLAR =====
 function bar(back){
   const right=`<div class="bar-right">${!back&&S.user?`<button type="button" class="bar-av-btn" onclick="profile()" title="Sahifam">${avatarHtml(S.user,"sm")}</button>`:""}${tokPill()}</div>`;
-  return `<div class="bar">${back?`<button class="back" onclick="${back}">${ICO.back}<span>Orqaga</span></button>`:"<h1>Tarix testlari</h1>"}${right}</div>`;
+  return `<div class="bar">${back?`<button class="back" onclick="${back}">${ICO.back}<span>Orqaga</span></button>`:"<h1>Tarixbek</h1>"}${right}</div>`;
 }
 
 function home(){
@@ -1978,7 +1979,7 @@ function profile(tab,notice="",noticeTone="ok"){
       <div class="prof-banner-left">
         <div class="prof-banner-ico">${ICO.spark}</div>
         <div>
-          <div class="prof-banner-title">Tarix testlari</div>
+          <div class="prof-banner-title">Tarixbek</div>
           <div class="prof-banner-sub">${unlockedCount} ta sinf ochiq · ${totalTopics} ta mavzu</div>
         </div>
       </div>
