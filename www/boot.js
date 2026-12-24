@@ -78,7 +78,7 @@
 
   async function loadBundled(info) {
     window.OTA_INFO = {
-      version: info.version || "30",
+      version: info.version || "31",
       notes: info.notes || "",
       source: "bundled",
       updatedAt: null
@@ -182,7 +182,7 @@
   };
 
   (async function startBoot() {
-    let bundled = { version: "30", notes: "" };
+    let bundled = { version: "31", notes: "" };
     try {
       const r = await fetch("version.json", { cache: "no-store" });
       if (r.ok) bundled = await r.json();

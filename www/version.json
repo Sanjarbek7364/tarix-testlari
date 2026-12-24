@@ -1,5 +1,12 @@
 {
-  "version": "30",
+  "version": "31",
   "minApkCode": 1,
-  "notes": "Ilova nomi Tarixbek bo‘ldi. Android bosh ekranidagi yangi ikonka yangi APK bilan o‘rnatiladi."
+  "minDesktopCode": 31,
+  "notes": "Windows uchun oflayn testlar, yangilanish xabari va natijalar zaxirasi.",
+  "sha256": {
+    "app.js": "f3d272e83b41e67c80816bbb0607049435a6c1ad3710b7debce08a560f915c31",
+    "style.css": "708227cc28bafd93044b469bd68538add153dceb0226ba0a59fdd3e7b6e109c3",
+    "data/books.js": "05920fe74017c288b5e0e16a08802852ac317f5451e63eba6b5842bfbf943645",
+    "data/config.js": "43181c0ecba2854c9e154ac850a9a88588a29ccd688616ebaf177ead27ede65a"
+  }
 }
