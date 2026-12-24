@@ -303,7 +303,7 @@ function setNav(tab){
   document.body.appendChild(nav);
 }
 
-function showModal({icon=ICO.info,tone="",title,message,confirmText="Tushunarli",cancelText="",confirmClass="btn-primary",cancelClass="btn-secondary",actionsClass="",onConfirm=null,onCancel=null}){
+function showModal({icon=ICO.info,tone="",title,message,confirmText="Tushunarli",cancelText="",confirmClass="btn-primary",cancelClass="btn-secondary",onConfirm=null,onCancel=null}){
   closeModal();
   const wrap=document.createElement("div");
   wrap.id="tarix-modal";
@@ -312,7 +312,7 @@ function showModal({icon=ICO.info,tone="",title,message,confirmText="Tushunarli"
     <div class="modal-ico ${tone}">${icon}</div>
     <h3 class="modal-title">${esc(title)}</h3>
     <p class="modal-msg">${esc(message)}</p>
-    <div class="modal-actions${actionsClass?" "+actionsClass:""}">
+    <div class="modal-actions">
       ${cancelText?`<button type="button" class="btn ${cancelClass}" data-act="cancel">${esc(cancelText)}</button>`:""}
       <button type="button" class="btn ${confirmClass}" data-act="ok">${esc(confirmText)}</button>
     </div>
@@ -2178,13 +2178,12 @@ function confirmFinish(){
   showModal({
     icon:ICO.logout,
     tone:"warn",
-    title:"Ilovani tark etmoqchimisiz?",
+    title:"Testni yakunlaysizmi?",
     message:"Testni hozir tark etsangiz, hozirgacha berilgan javoblar va to‘g‘ri javoblar uchun tokenlaringiz saqlanadi.",
     cancelText:"Yo‘q",
     cancelClass:"btn-danger-text",
-    confirmText:"Ha, men chiqib ketmoqchiman",
+    confirmText:"Ha",
     confirmClass:"btn-secondary",
-    actionsClass:"modal-actions-exit",
     onConfirm:finish
   });
 }
@@ -2193,7 +2192,7 @@ function confirmExitApp(){
   showModal({
     icon:ICO.logout,
     tone:"warn",
-    title:"Ilovani tark etmoqchimisiz?",
+    title:"Ilovadan chiqish",
     message:"Ilovadan chiqishni tasdiqlaysizmi?",
     cancelText:"Yo‘q",
     cancelClass:"btn-danger-text",

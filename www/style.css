@@ -833,6 +833,10 @@ h2 {
 }
 
 .modal-card {
+  min-width: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   width: 100%;
   max-width: 360px;
   background: var(--bg-card);
@@ -880,27 +884,22 @@ h2 {
 }
 
 .modal-actions {
-  display: flex;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 10px;
 }
 
 .modal-actions .btn {
-  flex: 1;
-  padding: 12px 14px;
+  min-width: 0;
+  min-height: 46px;
+  padding: 12px 8px;
   font-size: 14.5px;
-}
-
-.modal-actions.modal-actions-exit .btn[data-act="cancel"] {
-  flex: 0 0 auto;
-  min-width: 84px;
-}
-
-.modal-actions.modal-actions-exit .btn[data-act="ok"] {
-  flex: 1;
+  line-height: 1.3;
   white-space: normal;
-  line-height: 1.25;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
-
 
 /* ===== TOP HEADER PROFILE CHIP ===== */
 .bar-right {

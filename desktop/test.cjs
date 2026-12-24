@@ -14,7 +14,7 @@ const fs=require("node:fs");
  await c.route("https://raw.githubusercontent.com/**",route=>{
    const path=new URL(route.request().url()).pathname.split("/main/www/")[1];
    if(!phase)return route.abort();
-   const body=path==="version.json"?JSON.stringify({...v,version:"32"}):phase===1&&path==="app.js"?"broken":fs.readFileSync("www/"+path);
+   const body=path==="version.json"?JSON.stringify({...v,version:String(+v.version+1)}):phase===1&&path==="app.js"?"broken":fs.readFileSync("www/"+path);
    return route.fulfill({body,headers:{"access-control-allow-origin":"*"}});
  });
  await p.goto(require("url").pathToFileURL(process.cwd()+"/dist/Tarixbek.html").href);
@@ -25,7 +25,24 @@ const fs=require("node:fs");
  await p.click(".quiz-nav button:last-child");
  await p.click(".quiz-nav button:first-child");
  await p.waitForSelector(".opt:disabled");
- await p.evaluate(()=>{finish();home()});
+ for(const [width,height] of [[280,600],[320,568],[360,640],[390,844],[640,320],[1280,720]]){
+   await p.setViewportSize({width,height});
+   for(const name of ["confirmExitApp","confirmFinish"]){
+     await p.evaluate(n=>window[n](),name);
+     const buttons=p.locator(".modal-actions button");
+     assert.deepEqual(await buttons.allTextContents(),["Yo‘q","Ha"]);
+     const [a,b]=await Promise.all([buttons.first().boundingBox(),buttons.last().boundingBox()]);
+     const card=await p.locator(".modal-card").boundingBox();
+     assert(a.x>=card.x && b.x+b.width<=card.x+card.width && b.x+b.width<=width);
+     assert(Math.abs(a.width-b.width)<1 && a.height===b.height && a.y===b.y);
+     await buttons.first().click();
+     assert.equal(await p.locator("#tarix-modal").count(),0);
+   }
+ }
+ await p.evaluate(()=>confirmFinish());
+ await p.click('.modal-actions [data-act="ok"]');
+ await p.waitForSelector(".res-card");
+ await p.evaluate(()=>home());
  const before=await p.evaluate(()=>JSON.parse(localStorage.tarix));
  assert.equal(before.stats.tests,1);
  const [download]=await Promise.all([p.waitForEvent("download"),p.evaluate(()=>desktopBackup())]);
@@ -35,16 +52,16 @@ const fs=require("node:fs");
  await p.waitForFunction(()=>JSON.parse(localStorage.tarix).stats.tests===1);
  phase=1;
  await p.evaluate(()=>window.dispatchEvent(new Event("online")));
- await p.waitForFunction(()=>document.querySelector("#upd-h-msg").textContent.includes("32"));
+ await p.waitForFunction(n=>document.querySelector("#upd-h-msg").textContent.includes(n),String(+v.version+1));
  await p.click("#upd-h");
  await p.waitForFunction(()=>document.querySelector("#upd-h-msg").textContent.includes("mos kelmadi"));
  phase=2;
  await p.click("#upd-h");
- await p.waitForFunction(()=>window.OTA_INFO?.version==="32");
+ await p.waitForFunction(n=>window.OTA_INFO?.version===n,String(+v.version+1));
  phase=0;
  await c.setOffline(true);await p.reload();
  await p.waitForSelector("#upd-h");
- assert.equal(await p.evaluate(()=>OTA_INFO.version),"32");
+ assert.equal(await p.evaluate(()=>OTA_INFO.version),String(+v.version+1));
  const after=await p.evaluate(()=>JSON.parse(localStorage.tarix));
  for(const k of ["results","tokens","stats","unlocked"])assert.deepEqual(before[k],after[k]);
  console.log("PASS offline launch, navigation, recovery, simulated upgrade and offline restart");
