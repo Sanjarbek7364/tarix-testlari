@@ -1,0 +1,24 @@
+name: Check public textbook PDF availability
+on:
+  push:
+    branches: ['build/check-books-33']
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Check PDF headers
+        run: |
+          python - <<'PY'
+          import urllib.request as u,concurrent.futures as f
+          paths=["6/qadimgi_dunyo_tarixi_6_uzb.pdf","7/ozbekiston_tarixi_7_uzb.pdf","7/jahon_tarixi_7_uzb.pdf","8/ozbekiston_tarixi_8_uzb.pdf","8/jahon_tarixi_8_uzb.pdf","9/ozbekiston_tarixi_9_uzb.pdf","9/jahon_tarixi_9_uzb.pdf","10/ozbekiston_tarixi_10_uzb.pdf","10/jahon_tarixi_10_uzb.pdf","11/ozbekiston_tarixi_11_uzb.pdf","11/jahon_tarixi_11_uzb.pdf"]
+          def check(url):
+           try:
+            with u.urlopen(u.Request(url,headers={'Origin':'https://localhost','Range':'bytes=0-60'}),timeout=17) as r:
+             print('BOOK',url,r.status,r.headers.get('access-control-allow-origin'),r.read(5))
+           except Exception as e: print('BOOK',url,str(e)[:55])
+          with f.ThreadPoolExecutor(6) as pool:list(pool.map(check,[base+p for base in ['https://edutalim.uz/textbooks/','https://old.eduportal.uz/Umumiyfiles/darsliklar/'] for p in paths]))
+          PY
+      - run: |
+          for f in pdf pdf.worker; do curl -fsSL "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/$f.min.mjs" -o "$f.mjs" && sha256sum "$f.mjs"; done
