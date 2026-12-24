@@ -2671,3 +2671,41 @@ h2 {
 }
 
 .cert-task legend, .cert-review summary { white-space: pre-line; overflow-wrap: anywhere; }
+
+.reader-link {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:14px 16px;
+  margin:12px 0 18px;
+  text-align:left;
+  border:1px solid var(--border);
+  border-radius:16px;
+  color:var(--primary-dark);
+  background:var(--blue-soft);
+  text-decoration:none;
+}
+.reader-link svg {flex:none}
+.reader-link span {flex:1;min-width:0;overflow-wrap:anywhere}
+.reader-link strong {display:block;font-size:15px}
+.reader-link small {display:block;font-size:12px;margin-top:4px;color:var(--text-secondary)}
+.reader-link b {font-size:20px;color:var(--primary-blue)}
+.reader-shelf {display:grid;gap:10px;margin-bottom:24px}
+.reader-shelf .reader-link {margin:0}
+@media(max-width:350px){.bnav-item{font-size:9.5px;padding-inline:0}}
+.book-box {margin:12px 0 18px;border:1px solid var(--border);border-radius:16px;background:var(--bg-card);overflow:hidden}
+.reader-shelf .book-box,.book-box .reader-link {margin:0}
+.book-box .reader-link {border:0;border-radius:0}
+.book-tools,.reader-toolbar {display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;padding:9px}
+.book-tools button,.book-tools a,.reader-toolbar button,.reader-toolbar input {font:inherit;font-size:13px;font-weight:600;color:var(--primary-dark);border:0;background:var(--bg-secondary);border-radius:10px;padding:10px 9px;text-decoration:none;cursor:pointer}
+.book-tools .book-save,.book-tools .book-open {color:white;background:var(--primary-blue)}
+.book-tools [hidden]{display:none}
+.book-status:not(:empty){padding:0 12px 10px;font-size:13px;color:var(--text-secondary)}
+.book-box[data-busy] .book-tools {pointer-events:none;opacity:.6}
+#book-reader {position:fixed;inset:0;z-index:1200;background:white;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.reader-toolbar {color:var(--primary-dark);font-size:13px}
+.reader-toolbar strong {flex:1;min-width:70px}
+.reader-toolbar input {width:56px;text-align:center;padding-inline:2px}
+.reader-toolbar button:disabled {opacity:.45}
+.paper {overflow:auto;flex:1;min-height:0;background:#e2e8f0;text-align:center;overscroll-behavior:contain}
+.paper canvas {display:block;margin:6px auto;max-width:none;height:auto}

@@ -20,7 +20,34 @@ const fs=require("node:fs");
  await p.goto(require("url").pathToFileURL(process.cwd()+"/dist/Tarixbek.html").href);
  await p.click("#begin");
  await p.waitForSelector("#upd-h");
- await p.evaluate(()=>start(6,0));
+ assert.deepEqual((await p.locator(".bnav-item").allTextContents()).slice(0,2).map(x=>x.trim()),["Darsliklar","Kitoblar"]);
+ await p.evaluate(()=>allTopics());
+ assert.equal(await p.locator(".reader-link").count(),1);
+ await p.evaluate(()=>{window.prevOpen=S.unlocked;S.unlocked=[6,7,8,9,10,11];allTopics()});
+ const links=await p.locator(".reader-link").evaluateAll(list=>list.map(a=>a.href));
+ assert.equal(new Set(links).size,11);
+ for(let grade=6;grade<=11;grade++){
+   for(const subject of grade===6?["tarix"]:["ozbekiston-tarixi","jahon-tarixi"]){
+     await p.evaluate(([g,s])=>g===6?gradeMenu(6):subjectTopics(g,s==="jahon-tarixi"?"jahon":"uz"),[grade,subject]);
+     const url="https://www.darslik365.uz/uz/textbooks/"+grade+"/"+grade+"-sinf-"+subject+"/read";
+     assert.equal(await p.locator(".reader-link").getAttribute("href"),url);
+     assert(links.includes(url));
+   }
+ }
+ await p.evaluate(()=>{S.unlocked=window.prevOpen;gradeMenu(6)});
+ p.on("console",m=>{if(m.type()==="error")console.log(m.text().slice(0,180))});
+ await p.click(".book-save");
+ await p.waitForSelector("#book-reader canvas",{timeout:70000});
+ await p.waitForFunction(()=>document.querySelector(".paper canvas").width>300 && !document.querySelector(".paper [role=status]").textContent);
+ await p.click("#nextPage");
+ await p.waitForFunction(()=>localStorage["tarix-page-6-tarix"]==="2");
+ await p.click("#reader-close");
+ await c.setOffline(true);await p.reload();await p.waitForSelector("#upd-h");
+ await p.evaluate(()=>gradeMenu(6));
+ await p.click(".book-open");
+ await p.waitForFunction(()=>document.querySelector(".reader-toolbar input")?.value==="2" && document.querySelector(".paper canvas").width>300 && !document.querySelector(".paper [role=status]").textContent);
+ await p.click("#reader-close");await p.click(".book-remove");await p.waitForSelector(".book-save");
+ await c.setOffline(false);await p.evaluate(()=>{home();start(6,0)});
  await p.click(".opt");
  await p.click(".quiz-nav button:last-child");
  await p.click(".quiz-nav button:first-child");
