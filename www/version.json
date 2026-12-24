@@ -1,5 +1,5 @@
 {
-  "version": "1.10.17",
+  "version": "1.10.18",
   "minApkCode": 1,
-  "notes": "Ixtirolar va kashfiyotlar Maxsus bo‘limda bitta bandga birlashtirildi. Avvalgi ruxsatlar va natijalar saqlandi."
+  "notes": "Testlarda avtomatik o‘tish o‘chirildi. Oldingi va Keyingi tugmalari qo‘shildi; javoblar va tokenlar qayta hisoblanmaydi."
 }

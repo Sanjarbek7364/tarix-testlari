@@ -190,7 +190,7 @@ const save=()=>{
 };
 
 const app=document.getElementById("app");
-let timerId=null,revealId=null,nextId=null,updating=false,profTab="results",navTab="home",allowBrowserBack=false,navSeq=0,lastPresencePing=0,ADMIN_USERS_CACHE=null;
+let timerId=null,updating=false,profTab="results",navTab="home",allowBrowserBack=false,navSeq=0,lastPresencePing=0,ADMIN_USERS_CACHE=null;
 const verLabel=()=>"v"+((window.OTA_INFO&&window.OTA_INFO.version)||"1.10.1");
 const isSingleGrade=g=>Number(g)===6;
 const isProPlus=uOrEmail=>{
@@ -280,7 +280,7 @@ g.gain.setValueAtTime(.2,t+d);g.gain.exponentialRampToValueAtTime(.001,t+d+.25);
 if(navigator.vibrate)navigator.vibrate(ok?60:[120,60,120]);}
 
 // ===== TAYMER, MODAL VA NAVIGATSIYA =====
-function clearTimers(){clearInterval(timerId);clearTimeout(revealId);clearTimeout(nextId);timerId=null;revealId=null;nextId=null}
+function clearTimers(){clearInterval(timerId);timerId=null}
 function closeModal(){const m=document.getElementById("tarix-modal");if(m)m.remove()}
 function setNav(tab){
   navSeq++;
@@ -2108,19 +2108,19 @@ function start(g,i){
   const book=getBook(g);
   if(!book||!book.topics[i])return;
   const label=isSpecialId(g)?book.title:`${g}-sinf · ${book.title}`;
-  runQuiz({g,i,label,rKey:g+"-"+i,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,locked:false,qs:book.topics[i].qs});
+  runQuiz({g,i,label,rKey:g+"-"+i,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,qs:book.topics[i].qs});
 }
 
 function startSubject(g,subj,idx){
   const sub=getGradeSubjects(g);
   const item=(subj==="uz"?sub.uz:sub.jahon)[idx];
   if(!item)return;
-  runQuiz({g,i:idx,subj,rKey:item.rKey,label:`${g}-sinf · ${subj==="uz"?"O‘zbekiston tarixi":"Jahon tarixi"}`,topicName:item.t.name,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,locked:false,qs:item.t.qs});
+  runQuiz({g,i:idx,subj,rKey:item.rKey,label:`${g}-sinf · ${subj==="uz"?"O‘zbekiston tarixi":"Jahon tarixi"}`,topicName:item.t.name,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,qs:item.t.qs});
 }
 
 function startMixed(g,qs){
   if(!qs||!qs.length)return;
-  runQuiz({g,i:"mix",mixed:true,rKey:"mix-"+g,label:`${g}-sinf · Aralash quiz`,topicName:`Aralash quiz (${qs.length} ta savol)`,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,locked:false,qs});
+  runQuiz({g,i:"mix",mixed:true,rKey:"mix-"+g,label:`${g}-sinf · Aralash quiz`,topicName:`Aralash quiz (${qs.length} ta savol)`,n:0,right:0,wrong:0,left:CONFIG.minutes*60,done:false,qs});
 }
 
 const fmt=s=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
@@ -2173,7 +2173,8 @@ function handleBackAction(){
 
 function show(){
   const q=T.qs[T.n];
-  const pct=Math.round((T.n/T.qs.length)*100);
+  const answered=T.responses.has(T.n), selected=T.responses.get(T.n);
+  const pct=Math.round((T.responses.size/T.qs.length)*100);
   app.innerHTML=`<div class="bar">
       <button class="back back-danger" onclick="confirmFinish()">${ICO.close}<span>Tugatish</span></button>
       <span id="tm-pill" class="timer ${T.left<=60?"low":""}">${ICO.clock}<span id="tm">${fmt(T.left)}</span></span>
@@ -2188,56 +2189,45 @@ function show(){
       <span class="q-eyebrow">${esc(T.label||sectionLabel(T.g))} · ${T.n+1}-savol</span>
       <p class="q">${esc(q.q)}</p>
     </div>
-    <div class="opts">${q.o.map((o,k)=>`<button class="opt" onclick="pick(${k},this)">
+    <div class="opts">${q.o.map((o,k)=>`<button type="button" class="opt${answered?(k===q.a?" ok":k===selected?" bad":""):""}" onclick="pick(${k})" ${answered?"disabled":""}>
       <span class="opt-key">${LETTERS[k]||k+1}</span>
       <span class="opt-txt">${esc(o)}</span>
-      <span class="opt-mark"></span>
-    </button>`).join("")}</div>`;
+      <span class="opt-mark">${answered?(k===q.a?ICO.check:k===selected?ICO.x:""):""}</span>
+    </button>`).join("")}</div>
+    <div class="quiz-nav">
+      <button type="button" class="btn btn-secondary" onclick="moveQuiz(-1)" ${T.n===0?"disabled":""}>← Oldingi</button>
+      <button type="button" class="btn btn-primary" onclick="moveQuiz(1)">${T.n===T.qs.length-1?"Yakunlash":"Keyingi →"}</button>
+    </div>`;
 }
 
-function setMark(btn,ico){
-  const m=btn&&btn.querySelector(".opt-mark");
-  if(m)m.innerHTML=ico;
-}
-
-function pick(k,el){
-  if(T.locked||T.done)return;
-  T.locked=true;
-  const q=T.qs[T.n],ok=k===q.a,btns=[...document.querySelectorAll(".opt")];
-  if(q.source)T.responses.set(T.n,k);
+function pick(k){
+  if(!T||T.done||T.responses.has(T.n))return;
+  const q=T.qs[T.n];
+  if(!Number.isInteger(k)||k<0||k>=q.o.length)return;
+  const ok=k===q.a;
+  T.responses.set(T.n,k);
   if(ok){T.right++;S.tokens+=CONFIG.rightTokens}else{T.wrong++;S.tokens-=CONFIG.wrongTokens}
   save();
+  show();
+  beep(ok);
+}
 
-  el.classList.add("selected");
-  setMark(el,ICO.dot);
-  const nextPct=Math.round(((T.n+1)/T.qs.length)*100);
-  const fill=document.getElementById("prog-fill"),pctEl=document.getElementById("prog-pct");
-  if(fill)fill.style.width=nextPct+"%";
-  if(pctEl)pctEl.textContent=nextPct+"%";
-
-  clearTimeout(revealId);clearTimeout(nextId);
-  revealId=setTimeout(()=>{
-    if(T.done)return;
-    el.classList.remove("selected");
-    if(ok){
-      el.classList.add("ok");
-      setMark(el,ICO.check);
-    }else{
-      el.classList.add("bad");
-      setMark(el,ICO.x);
-      if(btns[q.a]){btns[q.a].classList.add("ok");setMark(btns[q.a],ICO.check)}
-    }
-    const tv=document.getElementById("tok-val"),tp=document.getElementById("tok-pill");
-    if(tv)tv.textContent=S.tokens;
-    if(tp)tp.classList.toggle("neg",S.tokens<0);
-    beep(ok);
-  },220);
-
-  nextId=setTimeout(()=>{
-    if(T.done)return;
-    T.locked=false;T.n++;
-    T.n>=T.qs.length?finish():show();
-  },1050);
+function moveQuiz(step){
+  if(!T||T.done||(step!==1&&step!==-1))return;
+  const next=T.n+step;
+  if(next<0)return;
+  if(next>=T.qs.length){
+    if(T.responses.size===T.qs.length){finish();return}
+    showModal({
+      icon:ICO.info,tone:"warn",title:"Testni yakunlash",
+      message:"Javobsiz savollar: "+(T.qs.length-T.responses.size)+". Testni yakunlaysizmi?",
+      cancelText:"Davom etish",confirmText:"Yakunlash",onConfirm:finish
+    });
+    return;
+  }
+  T.n=next;
+  show();
+  window.scrollTo(0,0);
 }
 
 function finish(){

@@ -691,6 +691,25 @@ h2 {
   color: #FFFFFF;
 }
 
+.opt:disabled {
+  cursor: default;
+  opacity: 1;
+  transform: none;
+}
+
+.quiz-nav {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 18px;
+  padding-bottom: 8px;
+}
+
+.quiz-nav .btn {
+  min-width: 0;
+  padding-inline: 8px;
+}
+
 /* ===== RESULTS SCREEN ===== */
 .res-card {
   background: var(--bg-card);
